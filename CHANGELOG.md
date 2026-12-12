@@ -3,6 +3,20 @@
 What changed in each release. Written by the release workflow from the commit
 messages and the GitHub issues closed in between; see docs/RELEASING.md.
 
+## v1.5.2 (2026-12-12)
+
+### Bug fixes
+
+- **ble:** reconnects when the PC's Bluetooth adapter stops responding (19ae7d2)
+
+### Maintenance
+
+- **deps:** Bump softprops/action-gh-release (#22) (a54424f)
+
+### Other
+
+- Bump the nuget group with 5 updates (#23) (34338e6)
+
 ## v1.5.1 (2026-11-24)
 
 ### Bug fixes
