@@ -689,7 +689,10 @@ public partial class App : Application
         _tray.Dispose();
         try
         {
-            await _speaker.StopAsync().WaitAsync(TimeSpan.FromSeconds(3));
+            // StopAsync stops the loop at once; a Bluetooth reset already under way first turns
+            // Bluetooth back on, so wait for that rather than leave it off.
+            var stop = _speaker.StopAsync();
+            await stop.WaitAsync(TimeSpan.FromSeconds(_speaker.ResettingBluetooth ? 40 : 3));
         }
         catch (Exception ex)
         {

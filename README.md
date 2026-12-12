@@ -36,7 +36,8 @@ Reports for the untested models are welcome.
   Windows, Exit.
 - **Keyboard:** Win+B, arrow keys to the number, then Enter for the panel or Shift+F10 for the
   menu. In the panel the arrow keys change the volume and Esc closes it.
-- **Reconnects by itself** after the speakers are switched off and on, and after sleep.
+- **Reconnects by itself** after the speakers are switched off and on, after sleep, and after
+  the PC's Bluetooth adapter stops responding (it turns Bluetooth off and on).
 
 Settings, behind the gear:
 
@@ -99,6 +100,12 @@ the taskbar). The app shows this hint on its first start.
 
 **The phone app can't connect?** The speakers accept one control connection at a time. Turn
 off **Connect to speaker** while you use ConneX.
+
+**Stuck on Connecting, with "The PC's Bluetooth adapter stopped responding"?** Some USB
+Bluetooth adapters stop answering Windows now and then. They still see the speaker but can't
+connect to it, and Windows logs "A command sent to the adapter has timed out" (BTHUSB event 3).
+The app then turns Bluetooth off and on, at most every 30 minutes, which drops other Bluetooth
+devices for a few seconds. If it stays stuck, unplug the adapter and plug it back in.
 
 ## Why Native AOT
 

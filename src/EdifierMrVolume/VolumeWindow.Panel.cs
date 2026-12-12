@@ -119,6 +119,10 @@ public sealed partial class VolumeWindow
         if (detail.StartsWith("Bluetooth is off", StringComparison.Ordinal))
             return new(InfoBarSeverity.Warning, "Bluetooth is off",
                 "Turn on Bluetooth, and the app connects by itself.", BarAction.BluetoothSettings);
+        if (detail == SpeakerConnection.AdapterHint)
+            return new(InfoBarSeverity.Warning, "The PC's Bluetooth adapter stopped responding",
+                "The app turns Bluetooth off and on to wake it. If it stays stuck, unplug the adapter and plug it back in.",
+                BarAction.BluetoothSettings);
         if (detail.Contains("out of reach", StringComparison.Ordinal))
             return new(InfoBarSeverity.Warning, "Can't reach the speaker",
                 "It may be too far away, or another device such as the ConneX app holds its control link.",

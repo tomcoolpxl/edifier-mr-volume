@@ -339,11 +339,20 @@ public sealed class SpeakerConnection : IAsyncDisposable
         if (_kick.CurrentCount == 0) _kick.Release();
     }
 
+    /// <summary>Shown while connections fail because Windows' Bluetooth adapter stopped answering.</summary>
+    public const string AdapterHint =
+        "Windows' Bluetooth adapter stopped responding. The app turns Bluetooth off and on to wake it; if it stays stuck, unplug the adapter and plug it back in.";
+
     private async Task RunAsync(CancellationToken ct)
     {
         var failures = 0;
+        // Failed connections in a row to a speaker that was found each time: the adapter may be stuck.
+        var stuckConnects = 0;
+        var recovery = new AdapterRecovery(DateTimeOffset.Now);
         while (!ct.IsCancellationRequested)
         {
+            var found = false;
+            var linked = false;
             try
             {
                 SetState(SpeakerState.Searching, _switchedOff ? SwitchedOffHint : failures == 0 ? null : Detail);
@@ -353,6 +362,7 @@ public sealed class SpeakerConnection : IAsyncDisposable
                 {
                     address = await FindAsync(_ignored.ToHashSet(), ct).ConfigureAwait(false);
                 }
+                found = true;
                 _log($"Found an Edifier control interface at {FormatAddress(address)}.");
                 SetState(SpeakerState.Connecting, null);
                 try
@@ -366,6 +376,8 @@ public sealed class SpeakerConnection : IAsyncDisposable
                     throw;
                 }
                 failures = 0;
+                stuckConnects = 0;
+                linked = true;
                 _switchedOff = false;
                 _wake.Wait(0); // a wake-up from before this connection is no longer needed
                 lock (_gate)
@@ -385,6 +397,7 @@ public sealed class SpeakerConnection : IAsyncDisposable
             catch (Exception ex)
             {
                 failures++;
+                if (found && !linked) stuckConnects++;
                 _log($"Connection attempt {failures} failed: {ex.Message}");
                 lock (_gate)
                 {
@@ -398,6 +411,16 @@ public sealed class SpeakerConnection : IAsyncDisposable
             }
 
             if (ct.IsCancellationRequested) break;
+            if (linked)
+            {
+                recovery.LinkLost(DateTimeOffset.Now);
+            }
+            else if (stuckConnects >= AdapterRecovery.FailuresBeforeCheck
+                     && await RecoverAdapterAsync(recovery, stuckConnects, ct).ConfigureAwait(false))
+            {
+                failures = 0;
+                stuckConnects = 0;
+            }
             var delay = TimeSpan.FromSeconds(Math.Min(30, 2 * Math.Max(1, failures)));
             try
             {
@@ -413,6 +436,54 @@ public sealed class SpeakerConnection : IAsyncDisposable
             }
         }
     }
+
+    /// <summary>
+    /// Connections keep failing although the speaker is found each time. If Windows logged
+    /// unanswered commands to its Bluetooth adapter meanwhile, the adapter is stuck: say so, and
+    /// turn Bluetooth off and on to reset it (see <see cref="AdapterRecovery"/> for how often).
+    /// True if Bluetooth was turned off and on.
+    /// </summary>
+    private async Task<bool> RecoverAdapterAsync(AdapterRecovery recovery, int stuckConnects, CancellationToken ct)
+    {
+        var now = DateTimeOffset.Now;
+        if (recovery.MayCheck(now)) recovery.Checked(stuckConnects, BluetoothAdapter.TimeoutsSince(recovery.CountFrom));
+        if (!recovery.Suspect) return false;
+        SetState(SpeakerState.Searching, AdapterHint);
+        if (!recovery.MayReset(now)) return false;
+        // Flag first, then check for a stop: a StopAsync either sees the flag or stops the reset.
+        Interlocked.Exchange(ref _resettingBluetooth, 1);
+        if (ct.IsCancellationRequested)
+        {
+            Volatile.Write(ref _resettingBluetooth, 0);
+            return false;
+        }
+        _log($"Windows' Bluetooth adapter left {recovery.Timeouts} command(s) unanswered since {recovery.CountFrom:HH:mm}; turning Bluetooth off and on.");
+        try
+        {
+            var (done, outcome) = await BluetoothAdapter.ResetAsync().ConfigureAwait(false);
+            _log($"Bluetooth off and on: {outcome}.");
+            return done;
+        }
+        catch (Exception ex)
+        {
+            _log($"Bluetooth off and on failed: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            // Turning off a stuck adapter logs timeouts of its own: count from after the reset.
+            recovery.Tried(DateTimeOffset.Now);
+            Volatile.Write(ref _resettingBluetooth, 0);
+        }
+    }
+
+    private int _resettingBluetooth;
+
+    /// <summary>
+    /// The loop is turning Bluetooth off and on; it turns it back on before it stops, which can
+    /// take tens of seconds. Read it after <see cref="StopAsync"/> has begun, to wait long enough.
+    /// </summary>
+    public bool ResettingBluetooth => Volatile.Read(ref _resettingBluetooth) != 0;
 
     private static async Task<ulong> FindAsync(IReadOnlySet<ulong> ignored, CancellationToken ct)
     {

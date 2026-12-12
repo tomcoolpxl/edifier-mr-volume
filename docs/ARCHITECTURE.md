@@ -33,6 +33,12 @@ is no service, driver or background task.
   knob step and mode change). It asks the volume every 5 seconds to notice a dead link and the
   sound mode every 30 seconds. When the link drops it reconnects, waiting 2 to 30 seconds between
   tries. It raises `StateChanged` and `VolumeChanged` on its own thread.
+- **BluetoothAdapter** and **AdapterRecovery** handle a PC adapter that stopped answering: it
+  still sees the speaker, but connections fail. After 3 such failures in a row the loop reads
+  Windows' System log (at most once a minute) for BTHUSB event 3, "the adapter did not respond",
+  logged since 10 minutes before the link dropped. If there is one, the panel says so and the
+  loop turns Bluetooth off and on (Windows.Devices.Radios, no admin rights), at most every 30
+  minutes. None of this runs while the speaker is connected.
 - **EqPresets** and **RoomPresets** hold the equalizer presets, the named room-tuning choices and
   the volume-limit rule.
 
