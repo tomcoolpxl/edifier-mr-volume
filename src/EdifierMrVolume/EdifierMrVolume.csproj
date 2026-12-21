@@ -51,7 +51,7 @@
     <PackageReference Include="CommunityToolkit.WinUI.Controls.Segmented" Version="8.3.261208" />
     <!-- The official C# SDK for the Model Context Protocol (AI assistants), minimal variant
          without hosting; marked AOT-compatible. Used only while the setting is on. -->
-    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
   </ItemGroup>
 
   <ItemGroup>
