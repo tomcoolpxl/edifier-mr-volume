@@ -5,8 +5,8 @@
 
 .DESCRIPTION
     1. dotnet publish: Native AOT, self-contained (the Windows App SDK runtime included).
-    2. edifier-mr-volume-<tag>-win-<arch>.zip with README.md, LICENSE and
-       THIRD-PARTY-NOTICES.md beside the exe, without debug symbols (.pdb).
+    2. edifier-mr-volume-<tag>-win-<arch>.zip with both READMEs (English and Chinese),
+       LICENSE and THIRD-PARTY-NOTICES.md beside the exe, without debug symbols (.pdb).
     3. edifier-mr-volume-<tag>-win-<arch>-setup.exe from packaging\inno (Inno Setup 6's ISCC).
     4. "<sha256>  <file>" in <file>.sha256 for each, the format Scoop's autoupdate reads.
     ARM64 is cross-compiled on an x64 PC; that needs Visual Studio's "C++ ARM64 build tools"
@@ -51,7 +51,8 @@ if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
 dotnet publish (Join-Path $repo 'src\EdifierMrVolume\EdifierMrVolume.csproj') -c Release `
     -p:Platform=$Platform -r $rid --self-contained true -o $publish -nologo -v:q
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit $LASTEXITCODE)." }
-Copy-Item (Join-Path $repo 'README.md'), (Join-Path $repo 'LICENSE'), (Join-Path $repo 'THIRD-PARTY-NOTICES.md') $publish
+'README.md', 'README.zh-CN.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md' |
+    ForEach-Object { Copy-Item (Join-Path $repo $_) $publish }
 # Debug symbols stay out of the release files: they only help read crash dumps.
 Get-ChildItem $publish -Filter *.pdb -Recurse | Remove-Item
 
