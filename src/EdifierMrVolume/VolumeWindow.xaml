@@ -627,12 +627,13 @@
                         </controls:SettingsExpander.Items>
                     </controls:SettingsExpander>
 
-                    <TextBlock x:Name="SectionSpeakerText" Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Speaker" />
+                    <!-- Hidden until the connected speaker reports the feature (see UpdateDeviceSettings). -->
+                    <TextBlock x:Name="SectionSpeakerText" Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Speaker" Visibility="Collapsed" />
                     <controls:SettingsCard
                         x:Name="ChannelCard"
                         Header="Audio channel"
                         Description="Choose which side the main (powered) speaker stands on."
-                        IsEnabled="False">
+                        Visibility="Collapsed">
                         <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE7F5;" />
                         </controls:SettingsCard.HeaderIcon>
@@ -645,7 +646,7 @@
                         x:Name="LdacCard"
                         Header="HD audio codec (LDAC)"
                         Description="Bluetooth audio quality preference. Switching may briefly reconnect Bluetooth."
-                        IsEnabled="False">
+                        Visibility="Collapsed">
                         <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE8D6;" />
                         </controls:SettingsCard.HeaderIcon>
@@ -658,7 +659,7 @@
                         x:Name="PromptToneCard"
                         Header="Prompt tone"
                         Description="Speaker sound prompts for Bluetooth connection and actions."
-                        IsEnabled="False">
+                        Visibility="Collapsed">
                         <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xEA8F;" />
                         </controls:SettingsCard.HeaderIcon>
@@ -672,7 +673,7 @@
                         Description="Up to 30 UTF-8 bytes. Takes effect after restarting the speakers."
                         ContentAlignment="Vertical"
                         HorizontalContentAlignment="Stretch"
-                        IsEnabled="False">
+                        Visibility="Collapsed">
                         <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE8AC;" />
                         </controls:SettingsCard.HeaderIcon>

@@ -446,6 +446,9 @@ public static class EdifierProtocol
     /// </summary>
     public sealed record AudioChannelState(byte Group, byte Channel);
 
+    /// <summary>The two channel values there are: 1 or 2.</summary>
+    public static bool IsAudioChannel(byte channel) => channel is 1 or 2;
+
     public static bool TryDecodeAudioChannel(Frame frame, out AudioChannelState state)
     {
         state = null!;
@@ -455,8 +458,11 @@ public static class EdifierProtocol
         return true;
     }
 
-    public static byte[] SetAudioChannel(byte group, byte channel) =>
-        BuildCommand(CmdSetAudioChannel, [group, channel]);
+    public static byte[] SetAudioChannel(byte group, byte channel)
+    {
+        if (!IsAudioChannel(channel)) throw new ArgumentOutOfRangeException(nameof(channel));
+        return BuildCommand(CmdSetAudioChannel, [group, channel]);
+    }
 
     public static bool TryDecodeAudioDecoding(Frame frame, out byte code)
     {

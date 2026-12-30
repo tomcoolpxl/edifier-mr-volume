@@ -222,7 +222,6 @@ internal static class Strings
     public static string ChannelDesc => T("Choose which side the main (powered) speaker stands on.", "根据主音箱摆放位置配置左右声道。");
     public static string ChannelRightMain => T("Main on right (L / R)", "主音箱在右（左副 / 右主）");
     public static string ChannelLeftMain => T("Main on left (R / L)", "主音箱在左（左主 / 右副）");
-    public static string NotSupportedByModel => T("Not supported by this speaker model.", "当前音箱型号不支持此功能。");
 
     public static string LdacHeader => T("HD audio codec (LDAC)", "高清音频编解码 (LDAC)");
     public static string LdacDesc => T("Bluetooth audio quality preference. Switching may briefly reconnect Bluetooth.", "蓝牙高清音频偏好，切换时蓝牙可能会短暂断开重连。");
@@ -239,6 +238,7 @@ internal static class Strings
     public static string RenameSave => T("Save", "保存");
     public static string RenameSaved => T("Saved (restart speaker)", "已保存（重启生效）");
     public static string RenameTooLong => T("Name must be 1–30 UTF-8 bytes.", "名称长度需为 1–30 字节（UTF-8）。");
+    public static string RenameFailed => T("Not saved: the speaker didn't confirm the name. Try again.", "未保存：音箱没有确认新名称，请重试。");
 
     public static string DiagDecodingLabel => T("Audio decoding", "音频解码");
     public static string AudioDecodingDisplay(byte? code) => code switch

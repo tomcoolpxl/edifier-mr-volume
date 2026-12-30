@@ -469,6 +469,55 @@ public class EdifierProtocolTests
         Assert.Throws<ArgumentException>(() => EdifierProtocol.SetModelName(new string('A', 31)));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(255)]
+    public void Audio_channel_takes_only_its_two_values(byte channel) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => EdifierProtocol.SetAudioChannel(4, channel));
+
+    [Fact]
+    public void Audio_channel_echoes_the_group_the_speaker_reported()
+    {
+        Assert.Equal([0x04, 0x01], EdifierProtocol.SetAudioChannel(4, 1)[5..7]);
+        Assert.Equal([0x04, 0x02], EdifierProtocol.SetAudioChannel(4, 2)[5..7]);
+    }
+
+    [Fact]
+    public void Ldac_takes_only_its_three_modes() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => EdifierProtocol.SetHdAudioCodec(0x0F, 3));
+
+    /// <summary>Empty, short and unknown replies to the feature queries are not taken as a state to write from.</summary>
+    [Theory]
+    [InlineData(EdifierProtocol.CmdGetPromptTone, new byte[0])]
+    [InlineData(EdifierProtocol.CmdGetPromptTone, new byte[] { 2 })]
+    [InlineData(EdifierProtocol.CmdGetPromptTone, new byte[] { 2, 2 })]
+    [InlineData(EdifierProtocol.CmdGetHdAudioCodec, new byte[0])]
+    [InlineData(EdifierProtocol.CmdGetHdAudioCodec, new byte[] { 15 })]
+    [InlineData(EdifierProtocol.CmdGetHdAudioCodec, new byte[] { 15, 3 })]
+    [InlineData(EdifierProtocol.CmdGetAudioChannel, new byte[0])]
+    [InlineData(EdifierProtocol.CmdGetAudioChannel, new byte[] { 4 })]
+    [InlineData(EdifierProtocol.CmdGetAudioDecoding, new byte[0])]
+    public void Short_or_unknown_feature_replies_are_rejected(byte command, byte[] payload) =>
+        Assert.False(DecodesAsFeature(new Frame(0xBB, 0xEC, command, payload, ChecksumOk: true)));
+
+    [Theory]
+    [InlineData(EdifierProtocol.CmdGetPromptTone, new byte[] { 2, 1 })]
+    [InlineData(EdifierProtocol.CmdGetHdAudioCodec, new byte[] { 15, 1 })]
+    [InlineData(EdifierProtocol.CmdGetAudioChannel, new byte[] { 4, 1 })]
+    [InlineData(EdifierProtocol.CmdGetAudioDecoding, new byte[] { 13 })]
+    public void Damaged_feature_replies_are_rejected(byte command, byte[] payload)
+    {
+        Assert.True(DecodesAsFeature(new Frame(0xBB, 0xEC, command, payload, ChecksumOk: true)));
+        Assert.False(DecodesAsFeature(new Frame(0xBB, 0xEC, command, payload, ChecksumOk: false)));
+    }
+
+    private static bool DecodesAsFeature(Frame frame) =>
+        EdifierProtocol.TryDecodePromptTone(frame, out _)
+        || EdifierProtocol.TryDecodeHdAudioCodec(frame, out _)
+        || EdifierProtocol.TryDecodeAudioChannel(frame, out _)
+        || EdifierProtocol.TryDecodeAudioDecoding(frame, out _);
+
     /// <summary>The queries only checked on an MR5BT: decoding, prompt tone, LDAC, channel.</summary>
     private static readonly byte[] FeatureOnlyQueries = [0x68, 0x86, 0x91, 0xBB];
 
