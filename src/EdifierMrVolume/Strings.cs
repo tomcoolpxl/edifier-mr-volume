@@ -18,8 +18,19 @@ internal static class Strings
     public static string CurrentCode { get; private set; } = LangAuto;
     public static bool IsChinese { get; private set; } = SystemPrefersChinese();
 
-    private static bool SystemPrefersChinese() =>
-        CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// The Chinese texts are Simplified, so only a Simplified Chinese Windows display language
+    /// gets them: zh-CN, zh-SG, zh-Hans and zh-Hans-*. Traditional Chinese (zh-TW, zh-HK, zh-MO,
+    /// zh-Hant-*) gets English, like every other language.
+    /// </summary>
+    private static bool SystemPrefersChinese()
+    {
+        var name = CultureInfo.CurrentUICulture.Name;
+        return name.Equals("zh-CN", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("zh-SG", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("zh-Hans", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("zh-Hans-", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static void SetLanguage(string? code)
     {
@@ -95,7 +106,7 @@ internal static class Strings
     public static string BarTurnedOffTitle => T("Speakers turned off", "音箱已关机");
     public static string BarTurnedOffMsg => T("Turn them on with their power button. The app reconnects by itself.", "请按音箱电源键开机，开机后本软件会自动重连。");
     public static string BarNotFoundTitle => T("Speaker not found", "未找到音箱");
-    public static string BarNotFoundMsg => T("Are the speakers on? Only one device can control them at a time, so close EDIFIER ConneX on your phone.", "请确认音箱已开机且已蓝牙配对；同一时间仅允许一个设备控制，请关闭手机上的 EDIFIER ConneX。");
+    public static string BarNotFoundMsg => T("Are the speakers on? Only one device can control them at a time, so close EDIFIER ConneX on your phone.", "请确认音箱已开机；同一时间仅允许一个设备控制，请关闭手机上的 EDIFIER ConneX。");
     public static string BarBluetoothOffTitle => T("Bluetooth is off", "蓝牙未开启");
     public static string BarBluetoothOffMsg => T("Turn on Bluetooth, and the app connects by itself.", "请开启电脑蓝牙，软件会自动重新连接。");
     public static string BarAdapterStuckTitle => T("The PC's Bluetooth adapter stopped responding", "电脑蓝牙适配器无响应");
@@ -141,6 +152,8 @@ internal static class Strings
     public static string StartVolumeDescOn(int level, int max) => T($"Sets {level} of {max} when the app first connects after it starts.", $"软件启动后首次连接音箱时自动设为 {level} / {max}。");
     public static string StartVolumeDescOff => T("Sets a level when the app first connects after it starts.", "软件启动后首次连接音箱时自动设定指定音量。");
     public static string LevelHeader => T("Level", "初始音量");
+    /// <summary>For screen readers, which read it without the card's heading above it.</summary>
+    public static string LevelName => T("Start level", "初始音量");
     public static string LevelDisabled => T("Turn on Start volume to choose.", "开启「启动初始音量」后可调节。");
 
     public static string HotkeysHeader => T("Keyboard shortcuts", "全局快捷键");
@@ -148,11 +161,15 @@ internal static class Strings
     public static string HotkeysDescOn(string keys) => T($"{keys} + Up or Down for volume, {keys} + M to mute.", $"{keys} + ↑/↓ 调节音量，{keys} + M 静音。");
     public static string HotkeysDescTaken(string taken) => T($"Another app uses {taken}. Choose other keys.", $"快捷键 {taken} 已被其他程序占用，请更换组合键。");
     public static string HoldKeysHeader => T("Hold", "组合修饰键");
+    /// <summary>For screen readers.</summary>
+    public static string HoldKeysName => T("Keys to hold", "组合修饰键");
     public static string HoldKeysDisabled => T("Turn on Keyboard shortcuts to choose.", "开启「全局快捷键」后可选择。");
 
     // ── Equalizer ─────────────────────────────────────────────────
     public static string NotConnectedYet => T("Available once the app is connected to the speaker.", "连接音箱后可用。");
     public static string EqHeader => T("Equalizer", "均衡器 (EQ)");
+    /// <summary>For screen readers.</summary>
+    public static string EqPresetName => T("Equalizer preset", "均衡器 (EQ)");
     public static string EqDesc => T("Heard in Custom mode.", "在「自定义」音效模式下生效。");
     public static string EqBandsHeader => T("Bands", "频段微调");
     public static string EqBandsLocked => T("Choose Your curve to change them.", "选择「自定义曲线」后可拖动滑块微调各频段。");
@@ -269,6 +286,8 @@ internal static class Strings
     public static string McpCmdDescOn => T("Add it as a local (stdio) MCP server in Claude, VS Code or another MCP app.", "将其作为本地 stdio MCP 服务器添加到 AI 客户端中。");
     public static string McpCmdDescOff => T("Turn on AI assistants (MCP) to use it.", "开启「AI 助手 (MCP)」后可用。");
     public static string Copy => T("Copy", "复制");
+    /// <summary>For screen readers.</summary>
+    public static string CopyName => T("Copy the command", "复制");
     public static string Copied => T("Copied", "已复制");
 
     // ── Diagnostics & About ───────────────────────────────────────
