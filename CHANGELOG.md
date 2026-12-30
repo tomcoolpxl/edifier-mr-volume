@@ -3,6 +3,17 @@
 What changed in each release. Written by the release workflow from the commit
 messages and the GitHub issues closed in between; see docs/RELEASING.md.
 
+## v1.6.1 (2026-12-30)
+
+### Bug fixes
+
+- a lost or refused reply no longer leaves the app wrong, and other fixes from a review of 1.6.0 (7aadece)
+
+### Documentation
+
+- the third-party notices name the versions the app ships (4b5c3d9)
+- a new picture of Settings in Chinese (3f8a6cc)
+
 ## v1.6.0 (2026-12-30)
 
 ### Features
