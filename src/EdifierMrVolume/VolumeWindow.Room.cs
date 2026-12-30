@@ -22,6 +22,7 @@ public sealed partial class VolumeWindow
     private long _roomTargetUntil;
     private EdifierProtocol.RoomTuning? _shownRoom;
 
+    /// <summary>Shows the speaker's room tuning; disabled (and says why) until it is known.</summary>
     private void UpdateRoom(EdifierProtocol.SoundState? sound)
     {
         EdifierProtocol.RoomTuning? tuning = null;
@@ -305,6 +306,7 @@ public sealed partial class VolumeWindow
         return SetRoomValues(targetHz, targetSlope, space, desk) ? null : "The speaker hasn't reported a room setting this app knows.";
     }
 
+    /// <summary>Sends the room tuning with these values changed; false if the speaker's isn't known.</summary>
     private bool SetRoomValues(int? lowCutHz = null, int? slope = null, int? space = null, bool? desk = null)
     {
         if (_speaker.SoundMode is not { } sound || !EdifierProtocol.TryDecodeRoomTuning(sound, out var current)) return false;

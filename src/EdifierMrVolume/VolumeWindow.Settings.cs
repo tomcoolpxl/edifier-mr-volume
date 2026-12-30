@@ -329,12 +329,14 @@ public sealed partial class VolumeWindow
         SaveSettings($"auto-open panel = {_settings.ShowOnKnobTurn}");
     }
 
+    // Disabled cards say why, as Microsoft's settings guidelines ask.
     private void SetHideAfterEnabled(bool enabled)
     {
         HideAfterCard.IsEnabled = enabled;
         HideAfterCard.Description = enabled ? null! : Strings.CloseAfterDisabled;
     }
 
+    /// <summary>The descriptions name the level while the switch is on.</summary>
     private void SetLimitEnabled(bool enabled)
     {
         LimitCard.IsEnabled = enabled;
@@ -357,7 +359,7 @@ public sealed partial class VolumeWindow
     {
         var index = HideAfterChoice.SelectedIndex;
         if (_loadingSettings || index < 0 || index >= AppSettings.HideChoices.Length
-            || AppSettings.HideChoices[index] == _settings.HideAfterSeconds) return;
+            || AppSettings.HideChoices[index] == _settings.HideAfterSeconds) return; // also raised when the expander first opens
         _settings.HideAfterSeconds = AppSettings.HideChoices[index];
         SaveSettings($"auto-opened panel closes after {_settings.HideAfterSeconds} s");
     }
@@ -370,6 +372,7 @@ public sealed partial class VolumeWindow
         SaveSettings($"volume limit {(_settings.VolumeLimitEnabled ? $"on, {_settings.VolumeLimit}" : "off")}");
     }
 
+    /// <summary>The speaker's top level (30 on the MR4.5), or 30 before it has said.</summary>
     private int VolumeMax => _speaker.Volume?.Max ?? EdifierProtocol.DefaultMaxVolume;
 
     private void LimitSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -405,6 +408,7 @@ public sealed partial class VolumeWindow
         SaveSettings($"start volume {_settings.StartVolume}");
     }
 
+    /// <summary>Which shortcuts another app holds, from the app; null when none.</summary>
     private string? _hotkeysTaken;
 
     internal void ShowHotkeysTaken(string? taken)
@@ -413,6 +417,7 @@ public sealed partial class VolumeWindow
         SetHotkeysEnabled(_settings.HotkeysEnabled);
     }
 
+    /// <summary>The description names the keys, or the ones another app already uses.</summary>
     private void SetHotkeysEnabled(bool enabled)
     {
         HotkeyKeysCard.IsEnabled = enabled;
@@ -439,7 +444,7 @@ public sealed partial class VolumeWindow
         if (_loadingSettings || index < 0 || index >= Hotkeys.ModifierChoices.Length
             || Hotkeys.ModifierChoices[index] == _settings.HotkeyModifiers) return;
         _settings.HotkeyModifiers = Hotkeys.ModifierChoices[index];
-        _hotkeysTaken = null;
+        _hotkeysTaken = null; // until the new keys are registered
         SetHotkeysEnabled(_settings.HotkeysEnabled);
         SaveSettings($"keyboard shortcuts {_settings.HotkeyModifiers}");
     }
@@ -580,6 +585,7 @@ public sealed partial class VolumeWindow
         RenameCard.Description = result?.Invoke() ?? Strings.RenameDesc;
     }
 
+    /// <summary>Shows the speaker's power saving setting; disabled (and says why) until it is known.</summary>
     private void UpdatePowerSaving(bool? on)
     {
         var connected = _speaker.State == SpeakerState.Connected;
@@ -607,6 +613,7 @@ public sealed partial class VolumeWindow
             Log.Write($"Power saving -> {(PowerSavingSwitch.IsOn ? "on" : "off")}");
     }
 
+    /// <summary>Connect to speaker and Start with Windows, as the app has them.</summary>
     private void UpdateSwitches(bool running, bool autostart)
     {
         _updatingSwitches = true;
@@ -633,6 +640,7 @@ public sealed partial class VolumeWindow
 
     private void ExitButton_Click(object sender, RoutedEventArgs e) => _commands.Exit();
 
+    /// <summary>What an MCP app runs: this exe with --mcp.</summary>
     private static string McpCommand => $"\"{Environment.ProcessPath}\" --mcp";
 
     private void SetMcpEnabled(bool enabled)

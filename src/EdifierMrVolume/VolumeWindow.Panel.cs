@@ -110,6 +110,7 @@ public sealed partial class VolumeWindow
         return button;
     }
 
+    /// <summary>The connection's error texts, in plain words.</summary>
     private static BarContent Describe(string detail)
     {
         if (detail == SpeakerConnection.NotFoundHint)

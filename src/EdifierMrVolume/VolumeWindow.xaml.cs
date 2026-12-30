@@ -230,6 +230,7 @@ public sealed partial class VolumeWindow : Window
         FirstRunBar.IsOpen = true;
     }
 
+    /// <summary>Where Windows keeps the switch for the icon: Windows 11 (build 22000+) or 10.</summary>
     private static string FirstRunMessage() =>
         Strings.FirstRunMessage(Environment.OSVersion.Version.Build >= 22000);
 
