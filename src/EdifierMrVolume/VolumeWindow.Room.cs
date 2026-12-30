@@ -10,9 +10,9 @@ using Windows.UI;
 namespace EdifierMrVolume;
 
 /// <summary>
-/// Acoustic tuning: retains the 3 quick bass presets while adding fine-grained Low Cutoff
-/// (20–100 Hz in 5 Hz steps, 4 roll-off slopes, live curve preview &amp; reset), Acoustic Space (0 to −4 dB),
-/// and Desktop Control.
+/// Acoustic tuning: the three named bass choices, the exact low cutoff behind Advanced (20–100 Hz
+/// in 5 Hz steps, 4 roll-off slopes, curve preview and reset), Acoustic Space (0 to −4 dB), and
+/// Desktop Control. A low cutoff that is none of the named choices shows as Custom.
 /// </summary>
 public sealed partial class VolumeWindow
 {
@@ -60,7 +60,7 @@ public sealed partial class VolumeWindow
             if (BassBox.SelectedIndex != index) BassBox.SelectedIndex = index;
             BassCard.Description = Strings.BassNumbers(tuning);
 
-            // Fine Low Cutoff controls
+            // Fine Low Cutoff controls, in the Advanced fold
             if (LowCutFreqSlider.Value != tuning.LowCutHz) LowCutFreqSlider.Value = tuning.LowCutHz;
             LowCutFreqText.Text = Strings.LowCutFreqLabel(tuning.LowCutHz);
             LowCutMinusButton.IsEnabled = tuning.LowCutHz > EdifierProtocol.RoomTuning.MinLowCutHz;
@@ -222,7 +222,7 @@ public sealed partial class VolumeWindow
 
     private void BassBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_updatingRoom || BassBox is null) return;
+        if (!_built || _updatingRoom) return;
         var index = BassBox.SelectedIndex;
         if (index < 0 || index >= RoomPresets.Bass.Count) return;
         var bass = RoomPresets.Bass[index];
@@ -231,7 +231,8 @@ public sealed partial class VolumeWindow
 
     private void LowCutFreqSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
-        if (_updatingRoom || LowCutFreqText is null) return;
+        // Also raised while the panel is being built: Minimum 20 moves the value off 0.
+        if (!_built || _updatingRoom) return;
         var hz = SnapLowCut((int)Math.Round(e.NewValue));
         LowCutFreqText.Text = Strings.LowCutFreqLabel(hz);
         SetRoomValues(lowCutHz: hz);
@@ -239,21 +240,21 @@ public sealed partial class VolumeWindow
 
     private void LowCutMinusButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_shownRoom is not { } current) return;
+        if (!_built || _shownRoom is not { } current) return;
         var next = Math.Max(EdifierProtocol.RoomTuning.MinLowCutHz, current.LowCutHz - EdifierProtocol.RoomTuning.LowCutStepHz);
         SetRoomValues(lowCutHz: next);
     }
 
     private void LowCutPlusButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_shownRoom is not { } current) return;
+        if (!_built || _shownRoom is not { } current) return;
         var next = Math.Min(EdifierProtocol.RoomTuning.MaxLowCutHz, current.LowCutHz + EdifierProtocol.RoomTuning.LowCutStepHz);
         SetRoomValues(lowCutHz: next);
     }
 
     private void LowCutSlopeSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
-        if (_updatingRoom || LowCutSlopeText is null) return;
+        if (!_built || _updatingRoom) return;
         var slope = Math.Clamp((int)Math.Round(e.NewValue), 0, EdifierProtocol.RoomTuning.MaxSlope);
         LowCutSlopeText.Text = Strings.LowCutSlopeLabel(6 * (slope + 1));
         SetRoomValues(slope: slope);
@@ -261,19 +262,20 @@ public sealed partial class VolumeWindow
 
     private void LowCutResetButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!_built) return;
         // Matches ConneX App default: 20 Hz, -24 dB/Octave (slope index 3)
         SetRoomValues(lowCutHz: 20, slope: 3);
     }
 
     private void WallSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
-        if (_updatingRoom || WallNumbers is null) return;
+        if (!_built || _updatingRoom) return;
         SetRoomValues(space: Math.Clamp((int)Math.Round(e.NewValue), 0, EdifierProtocol.RoomTuning.MaxSpace));
     }
 
     private void DeskSwitch_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_updatingRoom || DeskSwitch is null) return;
+        if (!_built || _updatingRoom) return;
         SetRoomValues(desk: DeskSwitch.IsOn);
     }
 

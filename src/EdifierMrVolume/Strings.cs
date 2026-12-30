@@ -187,10 +187,17 @@ internal static class Strings
         T($"{tuning.LowCutHz} Hz, −{tuning.SlopeDbPerOctave} dB/Octave",
           $"{tuning.LowCutHz} Hz，滚降 −{tuning.SlopeDbPerOctave} dB/Octave");
 
+    /// <summary>The closed fold with the exact low cut, below the named choices.</summary>
+    public static string Advanced => T("Advanced", "高级");
     public static string LowCutHeader => T("Low cutoff", "低频切除");
     public static string LowCutDesc => T("High-pass filter frequency (20–100 Hz) and roll-off slope.", "精细调节低频切除频率（20–100 Hz，5 Hz 步进）与滚降斜率。");
     public static string LowCutFreqLabel(int hz) => T($"Frequency: {hz} Hz", $"频率：{hz} Hz");
     public static string LowCutSlopeLabel(int dbPerOct) => T($"Roll-off slope: −{dbPerOct} dB/Octave", $"滚降斜率：−{dbPerOct} dB/Octave");
+    // Names for screen readers.
+    public static string LowCutFreqName => T("Low cutoff frequency", "低频切除频率");
+    public static string LowCutMinusName => T("Lower the low cutoff frequency", "降低低频切除频率");
+    public static string LowCutPlusName => T("Raise the low cutoff frequency", "提高低频切除频率");
+    public static string LowCutSlopeName => T("Roll-off slope", "滚降斜率");
     public static string LowCutReset => T("Reset", "重置");
     public static string LowCutResetTip => T("Reset to 20 Hz, −24 dB/Octave", "重置为 20 Hz / −24 dB/Octave");
 

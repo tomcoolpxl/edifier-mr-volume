@@ -446,114 +446,131 @@
                                     AutomationProperties.Name="Low-cut quick preset"
                                     SelectionChanged="BassBox_SelectionChanged" />
                             </controls:SettingsCard>
+                            <!-- The exact low cut, closed until asked for: the named choices above are enough
+                                 for most people. An Expander inside a card, because the Toolkit's
+                                 SettingsExpander styles its items as cards. -->
                             <controls:SettingsCard
                                 x:Name="LowCutCard"
-                                Header="Low cutoff"
-                                Description="High-pass filter frequency (20–100 Hz) and roll-off slope."
                                 ContentAlignment="Vertical"
                                 HorizontalContentAlignment="Stretch"
                                 IsEnabled="False">
-                                <StackPanel Spacing="10" HorizontalAlignment="Stretch">
-                                    <!-- Roll-off curve preview -->
-                                    <Border
-                                        Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="6"
-                                        Padding="8,6">
-                                        <Canvas
-                                            x:Name="LowCutCanvas"
-                                            Height="110"
-                                            HorizontalAlignment="Stretch"
-                                            SizeChanged="LowCutCanvas_SizeChanged" />
-                                    </Border>
+                                <Expander
+                                    x:Name="LowCutExpander"
+                                    Header="Advanced"
+                                    IsExpanded="False"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Stretch">
+                                    <StackPanel Spacing="10" HorizontalAlignment="Stretch">
+                                        <StackPanel>
+                                            <TextBlock x:Name="LowCutTitle" Text="Low cutoff" />
+                                            <TextBlock x:Name="LowCutDescription" Style="{StaticResource SmallPrint}" />
+                                        </StackPanel>
 
-                                    <!-- Frequency label + Reset button -->
-                                    <Grid>
-                                        <TextBlock
-                                            x:Name="LowCutFreqText"
-                                            Style="{StaticResource BodyStrongTextBlockStyle}"
-                                            VerticalAlignment="Center" />
-                                        <Button
-                                            x:Name="LowCutResetButton"
-                                            HorizontalAlignment="Right"
-                                            Padding="10,4"
-                                            Click="LowCutResetButton_Click">
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <FontIcon Glyph="&#xE72C;" FontSize="12" />
-                                                <TextBlock x:Name="LowCutResetText" Text="Reset" />
-                                            </StackPanel>
-                                        </Button>
-                                    </Grid>
+                                        <!-- Roll-off curve preview -->
+                                        <Border
+                                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="8,6">
+                                            <Canvas
+                                                x:Name="LowCutCanvas"
+                                                Height="110"
+                                                HorizontalAlignment="Stretch"
+                                                SizeChanged="LowCutCanvas_SizeChanged" />
+                                        </Border>
 
-                                    <!-- Frequency fine slider with - / + steppers -->
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <Button
-                                            x:Name="LowCutMinusButton"
-                                            Padding="8,4"
-                                            VerticalAlignment="Center"
-                                            Click="LowCutMinusButton_Click">
-                                            <FontIcon Glyph="&#xE738;" FontSize="12" />
-                                        </Button>
-                                        <Slider
-                                            x:Name="LowCutFreqSlider"
-                                            Grid.Column="1"
-                                            Minimum="20"
-                                            Maximum="100"
-                                            StepFrequency="5"
-                                            SmallChange="5"
-                                            LargeChange="10"
-                                            TickFrequency="10"
-                                            TickPlacement="BottomRight"
-                                            SnapsTo="StepValues"
-                                            VerticalAlignment="Center"
-                                            ValueChanged="LowCutFreqSlider_ValueChanged" />
-                                        <Button
-                                            x:Name="LowCutPlusButton"
-                                            Grid.Column="2"
-                                            Padding="8,4"
-                                            VerticalAlignment="Center"
-                                            Click="LowCutPlusButton_Click">
-                                            <FontIcon Glyph="&#xE710;" FontSize="12" />
-                                        </Button>
-                                    </Grid>
-
-                                    <!-- Roll-off slope: -6, -12, -18, -24 dB/Octave -->
-                                    <StackPanel Spacing="2">
-                                        <TextBlock
-                                            x:Name="LowCutSlopeText"
-                                            Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                        <Slider
-                                            x:Name="LowCutSlopeSlider"
-                                            Minimum="0"
-                                            Maximum="3"
-                                            StepFrequency="1"
-                                            SmallChange="1"
-                                            LargeChange="1"
-                                            TickFrequency="1"
-                                            TickPlacement="Inline"
-                                            SnapsTo="StepValues"
-                                            IsThumbToolTipEnabled="False"
-                                            ValueChanged="LowCutSlopeSlider_ValueChanged" />
+                                        <!-- Frequency label + Reset button -->
                                         <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Style="{StaticResource CaptionTextBlockStyle}" Text="−6" HorizontalAlignment="Left" />
-                                            <TextBlock Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}" Text="−12" HorizontalAlignment="Center" />
-                                            <TextBlock Grid.Column="2" Style="{StaticResource CaptionTextBlockStyle}" Text="−18" HorizontalAlignment="Center" />
-                                            <TextBlock Grid.Column="3" Style="{StaticResource CaptionTextBlockStyle}" Text="−24" HorizontalAlignment="Right" />
+                                            <TextBlock
+                                                x:Name="LowCutFreqText"
+                                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                VerticalAlignment="Center" />
+                                            <Button
+                                                x:Name="LowCutResetButton"
+                                                HorizontalAlignment="Right"
+                                                Padding="10,4"
+                                                Click="LowCutResetButton_Click">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <FontIcon Glyph="&#xE72C;" FontSize="12" />
+                                                    <TextBlock x:Name="LowCutResetText" Text="Reset" />
+                                                </StackPanel>
+                                            </Button>
                                         </Grid>
+
+                                        <!-- Frequency fine slider with - / + steppers -->
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button
+                                                x:Name="LowCutMinusButton"
+                                                Padding="8,4"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="Lower the low cutoff frequency"
+                                                Click="LowCutMinusButton_Click">
+                                                <FontIcon Glyph="&#xE738;" FontSize="12" />
+                                            </Button>
+                                            <Slider
+                                                x:Name="LowCutFreqSlider"
+                                                Grid.Column="1"
+                                                Minimum="20"
+                                                Maximum="100"
+                                                StepFrequency="5"
+                                                SmallChange="5"
+                                                LargeChange="10"
+                                                TickFrequency="10"
+                                                TickPlacement="BottomRight"
+                                                SnapsTo="StepValues"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="Low cutoff frequency"
+                                                ValueChanged="LowCutFreqSlider_ValueChanged" />
+                                            <Button
+                                                x:Name="LowCutPlusButton"
+                                                Grid.Column="2"
+                                                Padding="8,4"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="Raise the low cutoff frequency"
+                                                Click="LowCutPlusButton_Click">
+                                                <FontIcon Glyph="&#xE710;" FontSize="12" />
+                                            </Button>
+                                        </Grid>
+
+                                        <!-- Roll-off slope: -6, -12, -18, -24 dB/Octave -->
+                                        <StackPanel Spacing="2">
+                                            <TextBlock
+                                                x:Name="LowCutSlopeText"
+                                                Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                            <Slider
+                                                x:Name="LowCutSlopeSlider"
+                                                Minimum="0"
+                                                Maximum="3"
+                                                StepFrequency="1"
+                                                SmallChange="1"
+                                                LargeChange="1"
+                                                TickFrequency="1"
+                                                TickPlacement="Inline"
+                                                SnapsTo="StepValues"
+                                                IsThumbToolTipEnabled="False"
+                                                AutomationProperties.Name="Roll-off slope"
+                                                ValueChanged="LowCutSlopeSlider_ValueChanged" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Style="{StaticResource CaptionTextBlockStyle}" Text="−6" HorizontalAlignment="Left" />
+                                                <TextBlock Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}" Text="−12" HorizontalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Style="{StaticResource CaptionTextBlockStyle}" Text="−18" HorizontalAlignment="Center" />
+                                                <TextBlock Grid.Column="3" Style="{StaticResource CaptionTextBlockStyle}" Text="−24" HorizontalAlignment="Right" />
+                                            </Grid>
+                                        </StackPanel>
                                     </StackPanel>
-                                </StackPanel>
+                                </Expander>
                             </controls:SettingsCard>
                             <controls:SettingsCard
                                 x:Name="WallCard"
