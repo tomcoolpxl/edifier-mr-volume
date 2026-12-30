@@ -1,8 +1,6 @@
 using System.Runtime.InteropServices.WindowsRuntime;
-using CommunityToolkit.WinUI.Controls;
 using EdifierMrVolume.Core;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
@@ -21,8 +19,8 @@ public sealed partial class VolumeWindow
         var eq = new EdifierProtocol.EqCurve(12, 1,
             new[] { 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 }
                 .Select((hz, i) => new EdifierProtocol.EqBand(i, hz, 6 + i % 3 - 1)).ToArray());
-        // Choices that fit that curve, so nothing is resolved and saved.
-        var settings = new AppSettings { FirstRunDone = true, EqChoice = EqPresets.CustomName, CustomEq = eq.Steps, Language = Strings.CurrentCode };
+        // Choices that fit that curve, so nothing is resolved.
+        var settings = new AppSettings { NeverSaved = true, FirstRunDone = true, EqChoice = EqPresets.CustomName, CustomEq = eq.Steps, Language = Strings.CurrentCode };
         await using var speaker = new SpeakerConnection(); // never started
         var window = new VolumeWindow(speaker, settings, new WindowCommands(
             () => Task.CompletedTask, () => Task.CompletedTask, _ => Task.CompletedTask, _ => { }, () => { }, () => { },
@@ -44,9 +42,6 @@ public sealed partial class VolumeWindow
             window.CloseForExit();
         }
     }
-
-    private static IEnumerable<SettingsExpander> FoldsIn(Panel panel) =>
-        panel.Children.OfType<SettingsExpander>().Concat(panel.Children.OfType<Panel>().SelectMany(FoldsIn));
 
     private static async Task SaveAsync(FrameworkElement view, string file)
     {

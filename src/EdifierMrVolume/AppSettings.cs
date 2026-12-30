@@ -65,6 +65,13 @@ internal sealed class AppSettings
     [JsonIgnore]
     public int? EffectiveVolumeLimit => VolumeLimitEnabled ? VolumeLimit : null;
 
+    /// <summary>
+    /// For made-up settings (the smoke test's pictures): <see cref="Save"/> does nothing, so they
+    /// can't replace the user's own.
+    /// </summary>
+    [JsonIgnore]
+    public bool NeverSaved { get; set; }
+
     public static AppSettings Load()
     {
         try
@@ -89,6 +96,7 @@ internal sealed class AppSettings
 
     public void Save()
     {
+        if (NeverSaved) return;
         try
         {
             Directory.CreateDirectory(Log.Folder);

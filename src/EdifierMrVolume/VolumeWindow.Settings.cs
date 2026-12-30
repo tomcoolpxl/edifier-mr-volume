@@ -1,3 +1,4 @@
+using CommunityToolkit.WinUI.Controls;
 using EdifierMrVolume.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -170,6 +171,7 @@ public sealed partial class VolumeWindow
         BassBox.PlaceholderText = Strings.BassPresetPlaceholder;
         AutomationProperties.SetName(BassBox, Strings.BassPresetHeader);
         LowCutExpander.Header = Strings.Advanced;
+        AutomationProperties.SetName(LowCutExpander, Strings.Advanced); // see NameFoldsAndCards
         LowCutTitle.Text = Strings.LowCutHeader;
         LowCutDescription.Text = Strings.LowCutDesc;
         AutomationProperties.SetName(LowCutFreqSlider, Strings.LowCutFreqName);
@@ -239,6 +241,7 @@ public sealed partial class VolumeWindow
         AboutUnofficialCard.Description = Strings.AboutUnofficialDesc;
         AboutExitCard.Header = Strings.AboutExit;
         ExitButton.Content = Strings.TrayExit;
+        NameFoldsAndCards();
 
         // Re-populate localized combos & dynamic descriptions
         PopulateLocalizedCombos();
@@ -258,6 +261,33 @@ public sealed partial class VolumeWindow
         UpdatePowerSaving(_speaker.State == SpeakerState.Connected ? _speaker.PowerSaving : null);
         if (AppWindow.IsVisible) Place();
     }
+
+    /// <summary>
+    /// Names for screen readers that the toolkit takes from a heading only once, when a control is
+    /// first shown: after a language switch they would stay in the old language. They are the name
+    /// of a fold, and that of a card's content when it is a panel (a slider with its value). Any
+    /// other content has a name of its own, set above.
+    /// </summary>
+    private void NameFoldsAndCards()
+    {
+        foreach (var fold in FoldsIn(SettingsContent))
+        {
+            if (fold.Header is string heading) AutomationProperties.SetName(fold, heading);
+        }
+        foreach (var card in CardsIn(SettingsContent))
+        {
+            if (card is { Header: string heading, Content: Panel content }) AutomationProperties.SetName(content, heading);
+        }
+    }
+
+    private static IEnumerable<SettingsExpander> FoldsIn(Panel panel) =>
+        panel.Children.OfType<SettingsExpander>().Concat(panel.Children.OfType<Panel>().SelectMany(FoldsIn));
+
+    /// <summary>The cards on the page and those inside the folds.</summary>
+    private static IEnumerable<SettingsCard> CardsIn(Panel panel) =>
+        panel.Children.OfType<SettingsCard>()
+            .Concat(panel.Children.OfType<Panel>().SelectMany(CardsIn))
+            .Concat(panel.Children.OfType<SettingsExpander>().SelectMany(fold => fold.Items.OfType<SettingsCard>()));
 
     private void LoadSettingsIntoControls()
     {
