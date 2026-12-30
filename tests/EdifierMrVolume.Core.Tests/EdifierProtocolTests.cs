@@ -69,6 +69,7 @@ public class EdifierProtocolTests
     [InlineData("00006303-0000-1000-8000-00805f9b34fb", "MR4.5")]
     [InlineData("0000f300-0000-1000-8000-00805f9b34fb", "MR3")]
     [InlineData("00003a01-0000-1000-8000-00805f9b34fb", "MR5")]
+    [InlineData("00000a03-0000-1000-8000-00805f9b34fb", "MR5BT")]
     public void Advertised_uuid_maps_to_model(string uuid, string model) =>
         Assert.Equal(model, EdifierProtocol.ModelForAdvertisedUuid(new Guid(uuid))?.Name);
 
@@ -77,6 +78,7 @@ public class EdifierProtocolTests
     [InlineData("4809f301-1a48-11e9-ab14-d663bd873d93", "MR3")]
     [InlineData("48093a01-1a48-11e9-ab14-d663bd873d93", "MR5")]
     [InlineData("48097e03-1a48-11e9-ab14-d663bd873d93", "MR5 (8625)")]
+    [InlineData("48090a03-1a48-11e9-ab14-d663bd873d93", "MR5BT")]
     public void Control_service_maps_to_model(string uuid, string model) =>
         Assert.Equal(model, EdifierProtocol.ModelForService(new Guid(uuid))?.Name);
 
@@ -394,6 +396,77 @@ public class EdifierProtocolTests
         var frame = Assert.Single(EdifierProtocol.ParseFrames(Bytes("BB EC 66 00 02 1E 08 35")));
         Assert.True(EdifierProtocol.TryDecodeVolume(frame, out var level));
         Assert.Equal(new VolumeLevel(8, 30), level);
+    }
+
+    /// <summary>Real captures from a China-domestic MR5BT (firmware 1.0.3).</summary>
+    [Fact]
+    public void Mr5bt_captures_decode()
+    {
+        var vol = Assert.Single(EdifierProtocol.ParseFrames(Bytes("BB EC 66 00 02 1E 0C 39")));
+        Assert.True(EdifierProtocol.TryDecodeVolume(vol, out var level));
+        Assert.Equal(new VolumeLevel(12, 30), level);
+
+        var fw = Assert.Single(EdifierProtocol.ParseFrames(Bytes("BB EC C6 00 03 01 00 03 74")));
+        Assert.True(EdifierProtocol.TryDecodeFirmware(fw, out var version));
+        Assert.Equal("1.0.3", version);
+
+        var name = Assert.Single(EdifierProtocol.ParseFrames(Bytes("BB EC C9 00 0D 45 44 49 46 49 45 52 20 4D 52 35 42 54 FF")));
+        Assert.True(EdifierProtocol.TryDecodeModelName(name, out var modelName));
+        Assert.Equal("EDIFIER MR5BT", modelName);
+
+        var mode = Assert.Single(EdifierProtocol.ParseFrames(Bytes("BB EC D5 00 07 02 02 00 3C 02 04 01 CA")));
+        Assert.True(EdifierProtocol.TryDecodeSoundMode(mode, out var sound));
+        Assert.Equal(2, sound.Mode);
+        Assert.True(EdifierProtocol.TryDecodeRoomTuning(sound, out var tuning));
+        Assert.Equal(new EdifierProtocol.RoomTuning(60, 2, 4, true), tuning);
+
+        var eq = Assert.Single(EdifierProtocol.ParseFrames(Bytes(
+            "BB EC 43 00 31 0C 09 00 00 00 3E 06 01 00 7D 03 02 00 FA 06 03 01 F4 06 04 03 E8 06 05 07 D0 06 " +
+            "06 0F A0 06 07 1F 40 06 08 3E 80 06 0B 45 58 6A E9 9F B3 E6 95 88 0F")));
+        Assert.True(EdifierProtocol.TryDecodeEq(eq, out var curve));
+        Assert.Equal(12, curve.Layout);
+        Assert.Equal(0, curve.Slot);
+        Assert.Equal([0, -3, 0, 0, 0, 0, 0, 0, 0], curve.Steps);
+    }
+
+    /// <summary>Live-verified MR5BT (1.0.3) capability bitmap and extra settings captures.</summary>
+    [Fact]
+    public void Mr5bt_extra_settings_decode_and_encode()
+    {
+        var d8 = Assert.Single(EdifierProtocol.ParseFrames(Bytes(
+            "BB EC D8 00 1A 00 00 01 05 01 01 01 00 00 00 01 01 0A 1E 01 00 00 20 00 02 04 20 41 90 00 04 E8")));
+        Assert.True(EdifierProtocol.TryDecodeCapabilities(d8, out var caps));
+        Assert.True(caps.SupportsBtNameSet);
+        Assert.True(caps.SupportsHiRes);
+        Assert.True(caps.SupportsPromptTone);
+        Assert.True(caps.SupportsHdAudioCodec);
+        Assert.False(caps.SupportsEnergySaving);
+        Assert.True(caps.SupportsAudioChannel);
+
+        var tone = Assert.Single(EdifierProtocol.ParseFrames(Bytes("BB EC 86 00 02 02 01 32")));
+        Assert.True(EdifierProtocol.TryDecodePromptTone(tone, out var prompt));
+        Assert.Equal(new EdifierProtocol.PromptToneState(0x02, true), prompt);
+        Assert.Equal(Bytes("AA 0C 87 00 03 02 01 00 43"), EdifierProtocol.SetPromptTone(0x02, false));
+
+        var ldac = Assert.Single(EdifierProtocol.ParseFrames(Bytes("BB EC 91 00 02 0F 01 4A")));
+        Assert.True(EdifierProtocol.TryDecodeHdAudioCodec(ldac, out var codec));
+        Assert.Equal(new EdifierProtocol.HdAudioCodecState(0x0F, 1), codec);
+        Assert.Equal(Bytes("AA 0C 92 00 02 0F 02 5B"), EdifierProtocol.SetHdAudioCodec(0x0F, 2));
+
+        var ch = Assert.Single(EdifierProtocol.ParseFrames(Bytes("BB EC BB 00 02 04 01 69")));
+        Assert.True(EdifierProtocol.TryDecodeAudioChannel(ch, out var channel));
+        Assert.Equal(new EdifierProtocol.AudioChannelState(0x04, 1), channel);
+        Assert.Equal(Bytes("AA 0C BC 00 02 04 02 7A"), EdifierProtocol.SetAudioChannel(0x04, 2));
+
+        var hiRes = Assert.Single(EdifierProtocol.ParseFrames(Bytes("BB EC 68 00 01 0D 1D")));
+        Assert.True(EdifierProtocol.TryDecodeAudioDecoding(hiRes, out var decoding));
+        Assert.Equal(0x0D, decoding);
+
+        var rename = EdifierProtocol.SetModelName("EDIFIER MR5BT");
+        Assert.Equal(EdifierProtocol.CmdSetModelName, rename[2]);
+        Assert.Equal(13, rename[4]);
+        Assert.Throws<ArgumentException>(() => EdifierProtocol.SetModelName("   "));
+        Assert.Throws<ArgumentException>(() => EdifierProtocol.SetModelName(new string('A', 31)));
     }
 
     [Fact]
