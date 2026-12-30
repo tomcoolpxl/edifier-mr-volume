@@ -206,6 +206,7 @@ public sealed partial class VolumeWindow : Window
         _outsideClick.Stop();
         AppWindow.Hide();
         _hiddenAt = Environment.TickCount64;
+        ForgetEqUndo();
         if (_firstRunShown) MarkFirstRunDone();
         // Next time it opens on the volume, not on the settings.
         ShowMainView(focus: false);

@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 
 namespace EdifierMrVolume;
 
-/// <summary>The equalizer settings: presets, the nine bands, and one-click flat reset.</summary>
+/// <summary>The equalizer settings: presets, the nine bands, and a flat reset that can be undone.</summary>
 public sealed partial class VolumeWindow
 {
     private readonly List<(Slider Slider, TextBlock Value)> _bandRows = [];
@@ -18,6 +18,11 @@ public sealed partial class VolumeWindow
     /// <summary>Steps this app asked for and the speaker hasn't reported yet; shown meanwhile.</summary>
     private int[]? _eqTarget;
     private long _eqTargetUntil;
+    /// <summary>
+    /// Your curve from before Reset flat, while Undo can put it back: until the next change to the
+    /// equalizer (see <see cref="ApplyEq"/>) or until the panel closes. Null otherwise.
+    /// </summary>
+    private int[]? _eqBeforeReset;
 
     private void RefreshEqScaleLabels()
     {
@@ -33,8 +38,8 @@ public sealed partial class VolumeWindow
         if (eq is null)
         {
             EqBandsCard.IsEnabled = false;
-            EqResetButton.IsEnabled = false;
             _eqTarget = null;
+            UpdateEqResetButton();
             return;
         }
         BuildBandRows(eq);
@@ -45,6 +50,8 @@ public sealed partial class VolumeWindow
             if (!steps.SequenceEqual(_eqTarget) && Environment.TickCount64 < _eqTargetUntil) return;
             _eqTarget = null;
         }
+        // The speaker has another curve than the reset one: nothing left to undo.
+        if (steps.Any(s => s != 0)) _eqBeforeReset = null;
 
         var (choice, custom) = EqPresets.Resolve(_settings.EqChoice, _settings.CustomEq, eq);
         var customChanged = !ReferenceEquals(custom, _settings.CustomEq)
@@ -77,19 +84,35 @@ public sealed partial class VolumeWindow
             if (PresetBox.SelectedIndex != idx) PresetBox.SelectedIndex = idx;
             var own = choice == EqPresets.CustomName;
             EqBandsCard.IsEnabled = own;
-            EqResetButton.IsEnabled = own && steps.Any(s => s != 0);
             EqBandsCard.Description = own ? null! : Strings.EqBandsLocked;
             for (var i = 0; i < _bandRows.Count && i < steps.Length; i++)
             {
                 _bandRows[i].Slider.Value = steps[i];
                 _bandRows[i].Value.Text = StepsLabel(steps[i]);
             }
+            UpdateEqResetButton();
             ToolTipService.SetToolTip(ModeCustom, Strings.ModeCustomTipCurve(Strings.EqChoiceDisplay(choice)));
         }
         finally
         {
             _updatingEq = false;
         }
+    }
+
+    /// <summary>Reset flat for a curve that isn't flat yet; Undo right after a reset.</summary>
+    private void UpdateEqResetButton()
+    {
+        EqResetButton.Content = _eqBeforeReset is null ? Strings.EqReset : Strings.EqUndo;
+        EqResetButton.IsEnabled = EqBandsCard.IsEnabled
+            && (_eqBeforeReset is not null || _bandRows.Any(r => (int)Math.Round(r.Slider.Value) != 0));
+    }
+
+    /// <summary>The panel closed: the button is Reset flat again the next time it opens.</summary>
+    private void ForgetEqUndo()
+    {
+        if (_eqBeforeReset is null) return;
+        _eqBeforeReset = null;
+        UpdateEqResetButton();
     }
 
     private void BuildBandRows(EdifierProtocol.EqCurve eq)
@@ -165,8 +188,16 @@ public sealed partial class VolumeWindow
     private void EqResetButton_Click(object sender, RoutedEventArgs e)
     {
         if (!_built || _speaker.Equalizer is not { } eq) return;
-        var flat = new int[eq.Bands.Count];
-        SetCustomEqualizer(flat);
+        if (_eqBeforeReset is { } before)
+        {
+            SetCustomEqualizer(before);
+            return;
+        }
+        var current = _eqTarget ?? eq.Steps;
+        if (SetCustomEqualizer(new int[eq.Bands.Count]) is not null) return;
+        // After the change, which itself ends any earlier undo.
+        _eqBeforeReset = current;
+        UpdateEqResetButton();
     }
 
     internal bool SelectEqualizer(string choice)
@@ -210,6 +241,7 @@ public sealed partial class VolumeWindow
 
     private void ApplyEq(string choice, int[] steps)
     {
+        _eqBeforeReset = null; // every change to the equalizer comes through here
         _eqTarget = steps;
         _eqTargetUntil = Environment.TickCount64 + 10_000;
         ShowEq(choice, steps);
