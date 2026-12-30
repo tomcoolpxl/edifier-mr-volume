@@ -146,7 +146,7 @@ public sealed partial class VolumeWindow
         EqExpander.Header = Strings.EqHeader;
         AutomationProperties.SetName(PresetBox, Strings.EqHeader);
         EqBandsCard.Header = Strings.EqBandsHeader;
-        EqResetButton.Content = Strings.EqReset;
+        UpdateEqResetButton();
         RefreshEqScaleLabels();
 
         // Acoustic Tuning (Room)

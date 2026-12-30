@@ -157,6 +157,7 @@ internal static class Strings
     public static string EqBandsHeader => T("Bands", "频段微调");
     public static string EqBandsLocked => T("Choose Your curve to change them.", "选择「自定义曲线」后可拖动滑块微调各频段。");
     public static string EqReset => T("Reset flat", "全部归零");
+    public static string EqUndo => T("Undo", "撤销");
     public static string EqCut(string val) => T($"Cut {val}", $"衰减 {val}");
     public static string EqBoost(string val) => T($"{val} Boost", $"{val} 增益");
 
