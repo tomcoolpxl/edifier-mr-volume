@@ -8,7 +8,7 @@
 
 ![任务栏上的数字 3，即音箱音量](docs/images/tray.png)
 
-![面板：音效模式、音量和静音](docs/images/flyout.png)
+![面板：音效模式、音量和静音](docs/images/flyout.zh-CN.png)
 
 它与 Edifier 的手机 App ConneX 一样，通过低功耗蓝牙（Bluetooth LE）与音箱通信。因此无论使用哪种音频输入都能工作，也不会改动 Windows 的音量。
 
@@ -52,7 +52,7 @@ scoop install edifier-mr-volume
 
 单击面板上的齿轮可打开设置。
 
-<img src="docs/images/settings.png" alt="设置" width="320">
+<img src="docs/images/settings.zh-CN.png" alt="设置" width="320">
 
 #### 面板与外观
 
