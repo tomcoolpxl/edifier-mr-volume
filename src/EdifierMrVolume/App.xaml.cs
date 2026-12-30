@@ -736,7 +736,7 @@ public partial class App : Application
 
     /// <summary>
     /// Debug aid and CI's smoke test ("--render-icons folder"): draws the icons, then the panel
-    /// and the settings in both languages, and exits; with 1 when something failed. Touches
+    /// and the settings in every language, and exits; with 1 when something failed. Touches
     /// neither a speaker nor the user's settings, and runs beside a running copy.
     /// </summary>
     private async void RenderSamples(string directory)
@@ -744,7 +744,7 @@ public partial class App : Application
         try
         {
             RenderIconSamples(directory);
-            foreach (var language in (string[])[Strings.LangEn, Strings.LangZh])
+            foreach (var language in Strings.Languages)
             {
                 Strings.SetLanguage(language);
                 await VolumeWindow.RenderSamplesAsync(Path.Combine(directory, $"panel-{language}"), AppVersion);

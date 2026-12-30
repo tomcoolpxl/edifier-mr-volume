@@ -59,8 +59,8 @@ is no service, driver or background task.
 - **VolumeWindow** is the one window, with two views: the panel and the settings. Its code is split
   into partial files by area (panel, settings, equalizer, room, diagnostics). The room file is the
   Acoustic tuning panel.
-- **Strings** holds the texts in English and Simplified Chinese. settings.json and the MCP tools
-  always use the English names.
+- **Strings** holds the texts in all six languages, each text's versions side by side, so a missing
+  one doesn't compile. settings.json and the MCP tools always use the English names.
 - **TrayIconRenderer** draws the number at the taskbar's pixel size.
 - **TrayWheel** handles the mouse wheel over the number; **OutsideClick** closes the panel on a
   click outside it when Windows didn't make the panel the active window. When it is active,

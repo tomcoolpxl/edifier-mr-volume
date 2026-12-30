@@ -61,7 +61,6 @@ public sealed partial class VolumeWindow : Window
         _commands = commands;
         InitializeComponent();
 
-        foreach (var choice in Hotkeys.ModifierChoices) HotkeyKeysBox.Items.Add(choice);
         PopulateLocalizedCombos();
         FirstRunBar.Message = FirstRunMessage();
 

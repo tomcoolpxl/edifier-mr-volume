@@ -68,8 +68,9 @@ The gear in the panel opens the settings.
 
 #### Panel
 
-**Language** switches between English and Simplified Chinese at once. **Follow system (Auto)** gives
-Chinese on a Windows in Simplified Chinese, and English on any other.
+**Language** switches between German, English, Spanish, French, Brazilian Portuguese and Simplified
+Chinese at once. **Follow system (Auto)** takes the language of Windows when the app has it, and
+English otherwise. Any Portuguese Windows gets the Brazilian texts.
 
 **Auto-open panel** shows the panel for a moment when you turn the knob. Over a full-screen video or
 game it shows a small volume bar instead; click the bar to hide it. This is off by default.

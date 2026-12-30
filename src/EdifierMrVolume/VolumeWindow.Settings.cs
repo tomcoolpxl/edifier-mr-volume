@@ -30,6 +30,11 @@ public sealed partial class VolumeWindow
                 LanguageBox.Items.Add(Strings.LanguageChoiceLabel(code));
             LanguageBox.SelectedIndex = Math.Max(0, Array.IndexOf(Strings.LanguageCodes, _settings.Language));
 
+            HotkeyKeysBox.Items.Clear();
+            foreach (var choice in Hotkeys.ModifierChoices)
+                HotkeyKeysBox.Items.Add(Strings.KeysDisplay(choice));
+            HotkeyKeysBox.SelectedIndex = Math.Max(0, Array.IndexOf(Hotkeys.ModifierChoices, _settings.HotkeyModifiers));
+
             var eqIdx = PresetBox.SelectedIndex;
             PresetBox.Items.Clear();
             foreach (var preset in EqPresets.All)
@@ -71,7 +76,7 @@ public sealed partial class VolumeWindow
         Title = Strings.WindowTitle;
         // Windows picks the font for Chinese characters by this, not by the text: without it, a
         // Japanese PC draws them in their Japanese form.
-        Root.Language = Strings.IsChinese ? Strings.LangZh : Strings.LangEn;
+        Root.Language = Strings.Language;
         // The switches' own words follow Windows' language, not the app's.
         foreach (var toggle in (ToggleSwitch[])[ShowOnKnobSwitch, LimitSwitch, StartSwitch, HotkeysSwitch, DeskSwitch,
                      PromptToneSwitch, SleepOffSwitch, PowerSavingSwitch, ConnectSwitch, AutostartSwitch, McpSwitch])

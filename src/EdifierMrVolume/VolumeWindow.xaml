@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+    xmlns:local="using:EdifierMrVolume"
     Title="Speaker volume">
 
     <Grid x:Name="Root" Background="Transparent" KeyDown="Root_KeyDown">
@@ -165,6 +166,11 @@
                     HorizontalAlignment="Stretch"
                     Visibility="Collapsed"
                     AutomationProperties.Name="Sound mode">
+                    <controls:Segmented.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <local:FairPanel />
+                        </ItemsPanelTemplate>
+                    </controls:Segmented.ItemsPanel>
                     <controls:SegmentedItem
                         x:Name="ModeMonitor"
                         Content="Monitor"

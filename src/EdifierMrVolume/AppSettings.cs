@@ -58,7 +58,7 @@ internal sealed class AppSettings
     /// </summary>
     public int[][]? EqUnfinished { get; set; }
 
-    /// <summary>UI language: "auto" (follow Windows), "zh-CN", or "en-US".</summary>
+    /// <summary>UI language: "auto" (follow Windows) or one of <see cref="Strings.Languages"/>.</summary>
     public string Language { get; set; } = Strings.LangAuto;
 
     /// <summary>The limit to pass to the connection, or null when off. Not saved.</summary>

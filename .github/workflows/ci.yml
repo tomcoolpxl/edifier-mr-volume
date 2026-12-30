@@ -47,7 +47,7 @@ jobs:
         run: dotnet build src/EdifierMrVolume/EdifierMrVolume.csproj -c Release -p:Platform=x64
 
       # Starts the real WinUI app with --render-icons: it boots XAML, draws the tray icon for a
-      # few values, opens the panel and the settings in both languages, and exits. Catches a
+      # few values, opens the panel and the settings in every language, and exits. Catches a
       # broken build output, a crash at start-up or one while the panel is built.
       - name: Smoke-launch the app
         shell: pwsh
@@ -57,7 +57,7 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList '--render-icons', $out -PassThru
           if (-not $p.WaitForExit(60000)) { $p.Kill(); Write-Error 'The app did not exit within 60 s.'; exit 1 }
           if ($p.ExitCode -ne 0) { Write-Error "The app exited with $($p.ExitCode)."; exit 1 }
-          foreach ($f in 'sheet.png', 'panel-en-US-settings.png', 'panel-zh-CN-settings.png') {
+          foreach ($f in @('sheet.png') + ('de-DE', 'en-US', 'es-ES', 'fr-FR', 'pt-BR', 'zh-CN' | ForEach-Object { "panel-$_-settings.png" })) {
             if (-not (Test-Path (Join-Path $out $f))) { Write-Error "The app wrote no $f."; exit 1 }
           }
           Write-Host 'The app started, drew its tray icons and exited.'
@@ -87,7 +87,7 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList '--render-icons', $out -PassThru
           if (-not $p.WaitForExit(60000)) { $p.Kill(); Write-Error 'The AOT app did not exit within 60 s.'; exit 1 }
           if ($p.ExitCode -ne 0) { Write-Error "The AOT app exited with $($p.ExitCode)."; exit 1 }
-          foreach ($f in 'sheet.png', 'panel-en-US-settings.png', 'panel-zh-CN-settings.png') {
+          foreach ($f in @('sheet.png') + ('de-DE', 'en-US', 'es-ES', 'fr-FR', 'pt-BR', 'zh-CN' | ForEach-Object { "panel-$_-settings.png" })) {
             if (-not (Test-Path (Join-Path $out $f))) { Write-Error "The AOT app wrote no $f."; exit 1 }
           }
           Write-Host ('The Native AOT app started, drew its tray icons and exited ({0:N0} MB published).' -f ((Get-ChildItem $dir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB))
@@ -166,7 +166,7 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList '--render-icons', $out -PassThru
           if (-not $p.WaitForExit(60000)) { $p.Kill(); Write-Error 'The ARM64 app did not exit within 60 s.'; exit 1 }
           if ($p.ExitCode -ne 0) { Write-Error "The ARM64 app exited with $($p.ExitCode)."; exit 1 }
-          foreach ($f in 'sheet.png', 'panel-en-US-settings.png', 'panel-zh-CN-settings.png') {
+          foreach ($f in @('sheet.png') + ('de-DE', 'en-US', 'es-ES', 'fr-FR', 'pt-BR', 'zh-CN' | ForEach-Object { "panel-$_-settings.png" })) {
             if (-not (Test-Path (Join-Path $out $f))) { Write-Error "The ARM64 app wrote no $f."; exit 1 }
           }
           Write-Host "The ARM64 app started natively on $env:PROCESSOR_ARCHITECTURE, drew its tray icons and exited."
