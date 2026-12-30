@@ -469,6 +469,78 @@ public class EdifierProtocolTests
         Assert.Throws<ArgumentException>(() => EdifierProtocol.SetModelName(new string('A', 31)));
     }
 
+    /// <summary>The queries only checked on an MR5BT: decoding, prompt tone, LDAC, channel.</summary>
+    private static readonly byte[] FeatureOnlyQueries = [0x68, 0x86, 0x91, 0xBB];
+
+    private static Frame CapabilitiesReply(byte[] payload, bool checksumOk = true) =>
+        new(0xBB, 0xEC, EdifierProtocol.CmdGetCapabilities, payload, checksumOk);
+
+    [Fact]
+    public void Every_speaker_is_asked_for_its_features_first_and_for_nothing_only_some_have()
+    {
+        Assert.Equal(EdifierProtocol.CmdGetCapabilities, EdifierProtocol.ConnectQueries[0]);
+        // After it, exactly what the app asked before it knew the MR5BT.
+        Assert.Equal([0xC6, 0xC9, 0x43, 0xB1], EdifierProtocol.ConnectQueries.Skip(1));
+        Assert.Empty(EdifierProtocol.ConnectQueries.Intersect(FeatureOnlyQueries));
+    }
+
+    [Fact]
+    public void No_features_reply_asks_for_no_feature() =>
+        Assert.Empty(EdifierProtocol.FeatureQueries(null));
+
+    /// <summary>Every bit set, so only the length can gate the features off.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(22)]
+    [InlineData(23)]
+    public void A_short_features_reply_is_not_understood(int length)
+    {
+        var payload = Enumerable.Repeat((byte)0xFF, length).ToArray();
+        Assert.False(EdifierProtocol.TryDecodeCapabilities(CapabilitiesReply(payload), out var caps));
+        Assert.Null(caps);
+        Assert.Empty(EdifierProtocol.FeatureQueries(caps));
+    }
+
+    [Fact]
+    public void A_damaged_features_reply_is_not_understood() =>
+        Assert.False(EdifierProtocol.TryDecodeCapabilities(
+            CapabilitiesReply(Enumerable.Repeat((byte)0xFF, 29).ToArray(), checksumOk: false), out _));
+
+    /// <summary>
+    /// The MR4.5 answers with 29 bytes. Its real bytes were never written down, so this one is
+    /// made up: the right length, with none of the feature bits set.
+    /// </summary>
+    [Fact]
+    public void A_speaker_that_reports_no_features_is_asked_for_none()
+    {
+        Assert.True(EdifierProtocol.TryDecodeCapabilities(CapabilitiesReply(new byte[29]), out var caps));
+        Assert.Equal(new EdifierProtocol.DeviceCapabilities(false, false, false, false, false, false), caps);
+        Assert.Empty(EdifierProtocol.FeatureQueries(caps));
+    }
+
+    [Theory]
+    [InlineData(20, 0x04, 0x68)]
+    [InlineData(21, 0x20, 0x86)]
+    [InlineData(22, 0x01, 0x91)]
+    [InlineData(23, 0x80, 0xBB)]
+    public void Each_feature_bit_asks_only_for_its_own_feature(int index, byte bit, byte query)
+    {
+        var payload = new byte[EdifierProtocol.MinCapabilityBytes];
+        payload[index] = bit;
+        Assert.True(EdifierProtocol.TryDecodeCapabilities(CapabilitiesReply(payload), out var caps));
+        Assert.Equal([query], EdifierProtocol.FeatureQueries(caps));
+    }
+
+    [Fact]
+    public void Mr5bt_is_asked_for_all_four_features()
+    {
+        var reply = Assert.Single(EdifierProtocol.ParseFrames(Bytes(
+            "BB EC D8 00 1A 00 00 01 05 01 01 01 00 00 00 01 01 0A 1E 01 00 00 20 00 02 04 20 41 90 00 04 E8")));
+        Assert.True(EdifierProtocol.TryDecodeCapabilities(reply, out var caps));
+        Assert.Equal(FeatureOnlyQueries.Order(), EdifierProtocol.FeatureQueries(caps).Order());
+    }
+
     [Fact]
     public void Mr3_uses_its_own_control_service() =>
         Assert.Equal(new Guid("4809f301-1a48-11e9-ab14-d663bd873d93"),

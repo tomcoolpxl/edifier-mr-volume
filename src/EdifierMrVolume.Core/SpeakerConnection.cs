@@ -198,6 +198,11 @@ public sealed class SpeakerConnection : IAsyncDisposable
         return true;
     }
 
+    /// <summary>
+    /// Which features the speaker reported (0xD8), or null when it hasn't answered or the answer
+    /// isn't understood. Null means "has none of them", never "might have them": the settings
+    /// below are only asked for and written when the speaker itself reported the feature.
+    /// </summary>
     public EdifierProtocol.DeviceCapabilities? Capabilities { get { lock (_gate) return _capabilities; } }
     public EdifierProtocol.PromptToneState? PromptTone { get { lock (_gate) return _promptTone; } }
     public EdifierProtocol.HdAudioCodecState? HdAudioCodec { get { lock (_gate) return _hdAudioCodec; } }
@@ -207,7 +212,8 @@ public sealed class SpeakerConnection : IAsyncDisposable
 
     public bool RequestPromptTone(bool enabled)
     {
-        if (PromptTone is not { } current || State != SpeakerState.Connected) return false;
+        if (PromptTone is not { } current || Capabilities is not { SupportsPromptTone: true }
+            || State != SpeakerState.Connected) return false;
         _outbox.Enqueue(EdifierProtocol.SetPromptTone(current.Group, enabled));
         _outbox.Enqueue(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetPromptTone));
         Kick();
@@ -216,7 +222,8 @@ public sealed class SpeakerConnection : IAsyncDisposable
 
     public bool RequestHdAudioCodec(byte mode)
     {
-        if (HdAudioCodec is not { } current || mode > 2 || State != SpeakerState.Connected) return false;
+        if (HdAudioCodec is not { } current || Capabilities is not { SupportsHdAudioCodec: true }
+            || mode > 2 || State != SpeakerState.Connected) return false;
         _outbox.Enqueue(EdifierProtocol.SetHdAudioCodec(current.Group, mode));
         _outbox.Enqueue(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetHdAudioCodec));
         Kick();
@@ -225,7 +232,8 @@ public sealed class SpeakerConnection : IAsyncDisposable
 
     public bool RequestAudioChannel(byte channel)
     {
-        if (AudioChannel is not { } current || State != SpeakerState.Connected) return false;
+        if (AudioChannel is not { } current || Capabilities is not { SupportsAudioChannel: true }
+            || State != SpeakerState.Connected) return false;
         _outbox.Enqueue(EdifierProtocol.SetAudioChannel(current.Group, channel));
         _outbox.Enqueue(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetAudioChannel));
         Kick();
@@ -234,7 +242,7 @@ public sealed class SpeakerConnection : IAsyncDisposable
 
     public bool RequestModelName(string name)
     {
-        if (State != SpeakerState.Connected) return false;
+        if (Capabilities is not { SupportsBtNameSet: true } || State != SpeakerState.Connected) return false;
         _outbox.Enqueue(EdifierProtocol.SetModelName(name));
         _outbox.Enqueue(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetModelName));
         Kick();
@@ -634,6 +642,7 @@ public sealed class SpeakerConnection : IAsyncDisposable
         var nextPoll = 0L;
         var nextModePoll = 0L;
         var askedForInfo = false;
+        var askedForFeatures = false;
         while (!ct.IsCancellationRequested)
         {
             if (_switchedOff)
@@ -722,19 +731,18 @@ public sealed class SpeakerConnection : IAsyncDisposable
             if (!askedForInfo)
             {
                 askedForInfo = true;
-                await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetFirmware), ct).ConfigureAwait(false);
-                await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetModelName), ct).ConfigureAwait(false);
-                // The EQ only changes through this app or the phone app (which can't be connected
-                // at the same time), so it is read once per connection, not polled.
-                await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetEq), ct).ConfigureAwait(false);
-                // Power saving changes only here or with the knob, which pushes 0xB1: read once.
-                await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetPowerSaving), ct).ConfigureAwait(false);
-                // Device capability bitmap + verified MR5BT/ConneX V2 settings (prompt tone, LDAC, channel, Hi-Res decoding).
-                await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetCapabilities), ct).ConfigureAwait(false);
-                await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetPromptTone), ct).ConfigureAwait(false);
-                await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetHdAudioCodec), ct).ConfigureAwait(false);
-                await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetAudioChannel), ct).ConfigureAwait(false);
-                await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetAudioDecoding), ct).ConfigureAwait(false);
+                foreach (var query in EdifierProtocol.ConnectQueries)
+                    await WriteAsync(EdifierProtocol.BuildCommand(query), ct).ConfigureAwait(false);
+            }
+
+            // Once the speaker has said which features it has (its 0xD8 reply wakes this loop), ask
+            // for those and no others. Nothing waits for that reply: a speaker that doesn't answer
+            // it is simply never asked.
+            if (!askedForFeatures && Capabilities is { } caps)
+            {
+                askedForFeatures = true;
+                foreach (var query in EdifierProtocol.FeatureQueries(caps))
+                    await WriteAsync(EdifierProtocol.BuildCommand(query), ct).ConfigureAwait(false);
             }
 
             // The speaker pushes mode changes; this only catches a missed one.
@@ -920,6 +928,7 @@ public sealed class SpeakerConnection : IAsyncDisposable
             else if (EdifierProtocol.TryDecodeCapabilities(frame, out var caps))
             {
                 lock (_gate) _capabilities = caps;
+                Kick(); // the loop asks for the features just reported
                 StateChanged?.Invoke(this, EventArgs.Empty);
             }
             else if (EdifierProtocol.TryDecodePromptTone(frame, out var promptTone))

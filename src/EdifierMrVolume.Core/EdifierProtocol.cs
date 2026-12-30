@@ -55,7 +55,10 @@ public static class EdifierProtocol
     public const byte CmdGetModelName = 0xC9;
     /// <summary>Sets the Bluetooth name as UTF-8 (up to 30 bytes); takes effect after reboot.</summary>
     public const byte CmdSetModelName = 0xCA;
-    /// <summary>Device capability bitmap (24-31 bytes) indicating genuinely supported settings.</summary>
+    /// <summary>
+    /// Which features the speaker has, as a bitmap: 26 bytes from the MR5BT, 29 from the MR4.5.
+    /// Asked first on each connection; see <see cref="DeviceCapabilities"/> for the bits used.
+    /// </summary>
     public const byte CmdGetCapabilities = 0xD8;
     /// <summary>Live audio decoding / Hi-Res status (1 byte, e.g. 0x0D = Hi-Res Dual).</summary>
     public const byte CmdGetAudioDecoding = 0x68;
@@ -341,7 +344,46 @@ public static class EdifierProtocol
         return BuildCommand(CmdSetModelName, bytes);
     }
 
-    /// <summary>Decoded subset of the 0xD8 capability bitmap.</summary>
+    /// <summary>
+    /// What this app sends every speaker on each connection, in this order. The features only
+    /// some speakers have are asked later, see <see cref="FeatureQueries"/>.
+    /// </summary>
+    public static readonly IReadOnlyList<byte> ConnectQueries =
+    [
+        CmdGetCapabilities,
+        CmdGetFirmware,
+        CmdGetModelName,
+        // The EQ only changes through this app or the phone app (which can't be connected
+        // at the same time), so it is read once per connection, not polled.
+        CmdGetEq,
+        // Power saving changes only here or with the knob, which pushes 0xB1: read once.
+        CmdGetPowerSaving,
+    ];
+
+    /// <summary>
+    /// The queries for the features the speaker's 0xD8 reply reports, and no others. Null (no
+    /// reply, or one that isn't understood) means it has none of them, so nothing is asked.
+    /// </summary>
+    public static IReadOnlyList<byte> FeatureQueries(DeviceCapabilities? caps)
+    {
+        var queries = new List<byte>();
+        if (caps is null) return queries;
+        if (caps.SupportsPromptTone) queries.Add(CmdGetPromptTone);
+        if (caps.SupportsHdAudioCodec) queries.Add(CmdGetHdAudioCodec);
+        if (caps.SupportsAudioChannel) queries.Add(CmdGetAudioChannel);
+        if (caps.SupportsHiRes) queries.Add(CmdGetAudioDecoding);
+        return queries;
+    }
+
+    /// <summary>Shortest 0xD8 reply that holds every bit read below: the last is in byte 23.</summary>
+    public const int MinCapabilityBytes = 24;
+
+    /// <summary>
+    /// The bits of the 0xD8 reply this app uses, by byte (counted from 0): byte 3 not zero:
+    /// Bluetooth name can be set; byte 20 bit 0x04: Hi-Res audio decoding (0x68); byte 21 bit
+    /// 0x20: prompt tone; byte 22 bit 0x01: HD audio codec (LDAC); byte 23 bit 0x01: power
+    /// saving; byte 23 bit 0x80: audio channel. Checked on an MR5BT (firmware 1.0.3).
+    /// </summary>
     public sealed record DeviceCapabilities(
         bool SupportsBtNameSet,
         bool SupportsHiRes,
@@ -354,15 +396,14 @@ public static class EdifierProtocol
     {
         caps = null!;
         var p = frame.Payload;
-        if (!frame.ChecksumOk || frame.Command != CmdGetCapabilities || p.Length < 22) return false;
-        byte At(int i) => i < p.Length ? p[i] : (byte)0;
+        if (!frame.ChecksumOk || frame.Command != CmdGetCapabilities || p.Length < MinCapabilityBytes) return false;
         caps = new DeviceCapabilities(
-            SupportsBtNameSet: At(3) != 0,
-            SupportsHiRes: (At(20) & 0x04) != 0,
-            SupportsPromptTone: (At(21) & 0x20) != 0,
-            SupportsHdAudioCodec: (At(22) & 0x01) != 0,
-            SupportsEnergySaving: (At(23) & 0x01) != 0,
-            SupportsAudioChannel: (At(23) & 0x80) != 0);
+            SupportsBtNameSet: p[3] != 0,
+            SupportsHiRes: (p[20] & 0x04) != 0,
+            SupportsPromptTone: (p[21] & 0x20) != 0,
+            SupportsHdAudioCodec: (p[22] & 0x01) != 0,
+            SupportsEnergySaving: (p[23] & 0x01) != 0,
+            SupportsAudioChannel: (p[23] & 0x80) != 0);
         return true;
     }
 
