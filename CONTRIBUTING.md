@@ -8,7 +8,7 @@ Use the **Bug report** form under Issues. Add the log if you can: Settings > Dia
 log. The log contains your speaker's Bluetooth address; remove it if you prefer.
 
 Have an MR3, MR5 or an 8625 DSP model? A short report saying what works and what doesn't helps
-a lot, since only the MR4.5 has been tested.
+a lot, since only the MR4.5 and the MR5BT have been tested.
 
 ## Building
 
