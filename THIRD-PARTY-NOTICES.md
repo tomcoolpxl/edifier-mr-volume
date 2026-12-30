@@ -40,7 +40,7 @@ Compiled into `EdifierMrVolume.exe`:
 
 | Component | Copyright | Licence |
 | --- | --- | --- |
-| MCP C# SDK (ModelContextProtocol.Core 2.4.0) | (c) Model Context Protocol a Series of LF Projects, LLC. | [Apache-2.0, older parts MIT](https://github.com/modelcontextprotocol/csharp-sdk/blob/main/LICENSE) |
+| MCP C# SDK (ModelContextProtocol.Core 2.5.0) | (c) Model Context Protocol a Series of LF Projects, LLC. | [Apache-2.0, older parts MIT](https://github.com/modelcontextprotocol/csharp-sdk/blob/main/LICENSE) |
 
 The Apache License 2.0:
 
@@ -262,7 +262,7 @@ also apply to you as a user of these files:
 
 | Component | Files | Licence |
 | --- | --- | --- |
-| Windows App SDK 2.6.5 (WinUI 3, DWriteCore and the other runtime parts) | `Microsoft.*.dll`, `Microsoft.*.winmd`, `DWriteCore.dll`, `WinUIEdit.dll` and the other DLLs from the package | [Microsoft Software License Terms, Windows App SDK](https://www.nuget.org/packages/Microsoft.WindowsAppSDK/2.6.5/License) |
+| Windows App SDK 2.7.2 (WinUI 3, DWriteCore and the other runtime parts) | `Microsoft.*.dll`, `Microsoft.*.winmd`, `DWriteCore.dll`, `WinUIEdit.dll` and the other DLLs from the package | [Microsoft Software License Terms, Windows App SDK](https://www.nuget.org/packages/Microsoft.WindowsAppSDK/2.7.2/License) |
 | WebView2 1.0.3719.77 | `Microsoft.Web.WebView2.Core.dll`, `WebView2Loader.dll` | [Licence](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3719.77/License) |
 
 ## Protocol sources
