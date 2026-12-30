@@ -15,7 +15,7 @@ internal sealed record McpActions(
     Func<bool, int?> SetMuted,
     Func<string, bool> SelectEqualizer,
     Func<int[], string?> SetCustomEqualizer,
-    Func<int?, string?, bool?, string?> SetRoom,
+    Func<int?, string?, bool?, int?, int?, string?> SetRoom,
     Func<Task<bool>> PowerOff);
 
 /// <summary>
@@ -80,8 +80,8 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
             """{"type":"object","properties":{"steps":{"type":"array","items":{"type":"integer","minimum":-6,"maximum":6},"description":"Steps from flat per band, lowest frequency first."}},"required":["steps"]}""",
             idempotent: true, destructive: true),
         Define("set_room", "Set room tuning",
-            "Bass for where the speakers stand. position: 0 = middle of the room ... 4 = in a corner (less bass near walls). bass: how deep the bass goes. on_desk: compensates for a desk in front of the speakers. Give any of them.",
-            """{"type":"object","properties":{"position":{"type":"integer","minimum":0,"maximum":4},"bass":{"type":"string","enum":""" + JsonList(BassChoices) + """},"on_desk":{"type":"boolean"}}}""",
+            "Acoustic tuning for where the speakers stand. position: 0 = middle of the room ... 4 = in a corner (0 to -4 dB). bass: preset name. low_cut_hz: fine high-pass frequency 20-100 in steps of 5. slope: 6, 12, 18 or 24 dB/oct. on_desk: desktop reflection compensation. Give any of them.",
+            """{"type":"object","properties":{"position":{"type":"integer","minimum":0,"maximum":4},"bass":{"type":"string","enum":""" + JsonList(BassChoices) + """},"low_cut_hz":{"type":"integer","minimum":20,"maximum":100,"multipleOf":5},"slope":{"type":"integer","enum":[6,12,18,24]},"on_desk":{"type":"boolean"}}}""",
             idempotent: true),
         Define("set_power_saving", "Set power saving",
             "The speakers' own standby after 15 minutes without sound.",
@@ -191,10 +191,13 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
                         int? position = args.ContainsKey("position") ? Int(args, "position") : null;
                         var bass = args.ContainsKey("bass") ? String(args, "bass") : null;
                         bool? desk = args.ContainsKey("on_desk") ? Bool(args, "on_desk") : null;
-                        if (position is null && bass is null && desk is null) return Error("Give position, bass or on_desk.");
-                        var problem = await OnUi(() => actions.SetRoom(position, bass, desk));
+                        int? lowCutHz = args.ContainsKey("low_cut_hz") ? Int(args, "low_cut_hz") : null;
+                        int? slope = args.ContainsKey("slope") ? Int(args, "slope") : null;
+                        if (position is null && bass is null && desk is null && lowCutHz is null && slope is null)
+                            return Error("Give position, bass, low_cut_hz, slope or on_desk.");
+                        var problem = await OnUi(() => actions.SetRoom(position, bass, desk, lowCutHz, slope));
                         if (problem is not null) return Error(problem);
-                        return await StatusAsync(() => RoomIs(position, bass, desk), token);
+                        return await StatusAsync(() => RoomIs(position, bass, desk, lowCutHz, slope), token);
                     }
                 case "set_power_saving":
                     {
@@ -218,11 +221,13 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
             ? StatusAsync(() => speaker.Volume?.Current == level, token)
             : Task.FromResult(Error(NotConnected()));
 
-    private bool RoomIs(int? position, string? bass, bool? desk)
+    private bool RoomIs(int? position, string? bass, bool? desk, int? lowCutHz, int? slope)
     {
         if (speaker.SoundMode is not { } sound || !EdifierProtocol.TryDecodeRoomTuning(sound, out var room)) return false;
         return (position is null || room.Space == position)
             && (bass is null || RoomPresets.MatchBass(room)?.Name == bass)
+            && (lowCutHz is null || room.LowCutHz == lowCutHz)
+            && (slope is null || room.SlopeDbPerOctave == slope)
             && (desk is null || room.Desktop == desk);
     }
 
@@ -279,6 +284,8 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
                     w.WriteNumber("position", room.Space);
                     w.WriteString("position_scale", "0 = middle of the room, 4 = in a corner");
                     if (RoomPresets.MatchBass(room) is { } bass) w.WriteString("bass", bass.Name);
+                    w.WriteNumber("low_cut_hz", room.LowCutHz);
+                    w.WriteNumber("slope_db_per_octave", room.SlopeDbPerOctave);
                     w.WriteString("bass_numbers", RoomPresets.BassNumbers(room));
                     w.WriteBoolean("on_desk", room.Desktop);
                     w.WriteEndObject();

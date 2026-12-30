@@ -30,9 +30,11 @@ public partial class App : Application
     private System.Drawing.Icon? _trayIconImage;
     private string? _iconText;
     private System.Drawing.Color _iconColor;
+    private MenuFlyoutItem _openItem = null!;
     private ToggleMenuFlyoutItem _connectItem = null!;
     private ToggleMenuFlyoutItem _autostartItem = null!;
     private MenuFlyoutItem _powerItem = null!;
+    private MenuFlyoutItem _exitItem = null!;
     private TrayWheel? _wheel;
     /// <summary>
     /// The level the wheel, a keyboard shortcut or mute asked for last, and when: the base for
@@ -113,6 +115,7 @@ public partial class App : Application
         Log.Write($"Started, version {AppVersion}.");
         ListenForSignals();
         _settings = AppSettings.Load();
+        Strings.SetLanguage(_settings.Language);
 
         _speaker = new SpeakerConnection(Log.Write) { VolumeLimit = _settings.EffectiveVolumeLimit };
         _speaker.StateChanged += (_, _) => _ui.TryEnqueue(Refresh);
@@ -161,9 +164,12 @@ public partial class App : Application
     /// <summary>A setting changed in the panel: apply what the connection and the shortcuts need to know.</summary>
     private void ApplySettings()
     {
+        Strings.SetLanguage(_settings.Language);
+        UpdateTrayLanguage();
         _speaker.VolumeLimit = _settings.EffectiveVolumeLimit;
         ApplyHotkeys();
         ApplyMcp();
+        Refresh();
     }
 
     /// <summary>Waits for MCP apps while the setting is on.</summary>
@@ -183,7 +189,7 @@ public partial class App : Application
             SetMuted: muted => _speaker.Volume is { } v && (ShownLevel(v) == 0) == muted ? ShownLevel(v) : ToggleMute(null),
             SelectEqualizer: choice => EnsureWindow().SelectEqualizer(choice),
             SetCustomEqualizer: steps => EnsureWindow().SetCustomEqualizer(steps),
-            SetRoom: (position, bass, desk) => EnsureWindow().SetRoom(position, bass, desk),
+            SetRoom: (position, bass, desk, lowCutHz, slope) => EnsureWindow().SetRoom(position, bass, desk, lowCutHz, slope),
             PowerOff: async () =>
             {
                 if (_speaker.State != SpeakerState.Connected) return false;
@@ -328,12 +334,14 @@ public partial class App : Application
 
     private void CreateTrayIcon()
     {
+        _openItem = new MenuFlyoutItem { Text = Strings.TrayOpen, Command = new RelayCommand(ShowWindow) };
         // Ticked while the app may hold the speaker's link (a command, not a state).
-        _connectItem = new ToggleMenuFlyoutItem { Text = "Connect to speaker", Command = new RelayCommand(ToggleConnection) };
-        _autostartItem = new ToggleMenuFlyoutItem { Text = "Start with Windows", Command = new RelayCommand(ToggleAutostart) };
+        _connectItem = new ToggleMenuFlyoutItem { Text = Strings.TrayConnect, Command = new RelayCommand(ToggleConnection) };
+        _autostartItem = new ToggleMenuFlyoutItem { Text = Strings.TrayAutostart, Command = new RelayCommand(ToggleAutostart) };
         // No confirmation: it is a deliberate menu choice, and the speakers' own power button
         // turns them back on.
-        _powerItem = new MenuFlyoutItem { Text = "Turn off speakers", IsEnabled = false, Command = new RelayCommand(() => _ = PowerOffAsync()) };
+        _powerItem = new MenuFlyoutItem { Text = Strings.TrayPowerOff, IsEnabled = false, Command = new RelayCommand(() => _ = PowerOffAsync()) };
+        _exitItem = new MenuFlyoutItem { Text = Strings.TrayExit, Command = new RelayCommand(ExitApp) };
 
         var menu = new MenuFlyout();
         // Start with Windows may have changed outside the app (installer, Scoop): read it again.
@@ -342,13 +350,13 @@ public partial class App : Application
             _autostart = null;
             Refresh();
         };
-        menu.Items.Add(new MenuFlyoutItem { Text = "Open", Command = new RelayCommand(ShowWindow) });
+        menu.Items.Add(_openItem);
         menu.Items.Add(_powerItem);
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(_connectItem);
         menu.Items.Add(_autostartItem);
         menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(new MenuFlyoutItem { Text = "Exit", Command = new RelayCommand(ExitApp) });
+        menu.Items.Add(_exitItem);
 
         _iconSize = _drawnIconSize = TrayIconRenderer.TrayIconSize(null);
         _trayIconImage = TrayIconRenderer.Render("–", IconColor(dimmed: true), sizeOverride: _iconSize);
@@ -357,7 +365,7 @@ public partial class App : Application
         _tray = new TaskbarIcon
         {
             Icon = _trayIconImage,
-            ToolTipText = $"{UnknownModel} volume",
+            ToolTipText = Strings.TrayTooltipDefault(UnknownModel),
             ContextFlyout = menu,
             ContextMenuMode = ContextMenuMode.PopupMenu,
             LeftClickCommand = new RelayCommand(ToggleWindow),
@@ -540,6 +548,16 @@ public partial class App : Application
 
     private bool AutostartOn => _autostart ??= Autostart.IsEnabled;
 
+    private void UpdateTrayLanguage()
+    {
+        if (_openItem is null) return;
+        _openItem.Text = Strings.TrayOpen;
+        _powerItem.Text = Strings.TrayPowerOff;
+        _connectItem.Text = Strings.TrayConnect;
+        _autostartItem.Text = Strings.TrayAutostart;
+        _exitItem.Text = Strings.TrayExit;
+    }
+
     private void Refresh()
     {
         if (_exiting) return;
@@ -557,13 +575,13 @@ public partial class App : Application
 
         _tray.ToolTipText = state switch
         {
-            SpeakerState.Connected when volume is { } v => $"{model} volume: {v.Current} of {v.Max}",
-            SpeakerState.Connected or SpeakerState.Connecting => $"{model}: connecting…",
-            SpeakerState.Searching when _speaker.SwitchedOff => $"{model}: turned off",
+            SpeakerState.Connected when volume is { } v => Strings.TrayTooltipConnected(model, v.Current, v.Max),
+            SpeakerState.Connected or SpeakerState.Connecting => Strings.TrayTooltipConnecting(model),
+            SpeakerState.Searching when _speaker.SwitchedOff => Strings.TrayTooltipTurnedOff(model),
             SpeakerState.Searching => _speaker.Detail is { } detail
-                ? $"{model}: {Trim(detail, 90)}"
-                : $"{model}: looking for the speaker…",
-            _ => $"{model}: released",
+                ? Strings.TrayTooltipDetail(model, Trim(detail, 90))
+                : Strings.TrayTooltipSearching(model),
+            _ => Strings.TrayTooltipReleased(model),
         };
         _connectItem.IsChecked = _speaker.IsRunning;
         _powerItem.IsEnabled = state == SpeakerState.Connected && !_speaker.SwitchedOff;

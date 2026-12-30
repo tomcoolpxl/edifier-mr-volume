@@ -23,7 +23,6 @@ public sealed partial class VolumeWindow : Window
     /// </summary>
     private const int SettingsWidthDip = 500;
     private const int MarginDip = 12;
-    private const string NotConnectedYet = "Available once the app is connected to the speaker.";
     private const string RepoUrl = "https://github.com/tomcoolpxl/edifier-mr-volume";
     private const string MuteGlyph = "";
     private const string MutedGlyph = "";
@@ -55,10 +54,8 @@ public sealed partial class VolumeWindow : Window
         _commands = commands;
         InitializeComponent();
 
-        foreach (var preset in EqPresets.All) PresetBox.Items.Add(preset.Name);
-        PresetBox.Items.Add(EqPresets.CustomLabel);
-        foreach (var choice in RoomPresets.Bass) BassBox.Items.Add(choice.Name);
         foreach (var choice in Hotkeys.ModifierChoices) HotkeyKeysBox.Items.Add(choice);
+        PopulateLocalizedCombos();
         FirstRunBar.Message = FirstRunMessage();
 
         SystemBackdrop = new DesktopAcrylicBackdrop();
@@ -103,6 +100,7 @@ public sealed partial class VolumeWindow : Window
         };
 
         LoadSettingsIntoControls();
+        ApplyLanguage();
 
         ShowAboutIcon();
 
@@ -222,14 +220,8 @@ public sealed partial class VolumeWindow : Window
         FirstRunBar.IsOpen = true;
     }
 
-    /// <summary>Where Windows keeps the switch for the icon: Windows 11 (build 22000+) or 10.</summary>
-    private static string FirstRunMessage()
-    {
-        var where = Environment.OSVersion.Version.Build >= 22000
-            ? "Settings › Personalization › Taskbar › Other system tray icons › Edifier MR Volume"
-            : "Settings › Personalization › Taskbar › Select which icons appear on the taskbar";
-        return $"If you don't see the number, Windows hid it. Turn it on in {where}. Scroll over the number to change the volume.";
-    }
+    private static string FirstRunMessage() =>
+        Strings.FirstRunMessage(Environment.OSVersion.Version.Build >= 22000);
 
     private void TaskbarSettings_Click(object sender, RoutedEventArgs e) => Open("ms-settings:taskbar");
 

@@ -9,8 +9,6 @@
         <Grid.Resources>
             <x:Double x:Key="SettingsCardWrapThreshold">280</x:Double>
             <x:Double x:Key="SettingsCardWrapNoIconThreshold">220</x:Double>
-            <!-- Settings rows are laid out like Windows 11 Settings cards: a noun label, a line
-                 saying what it does, and the switch on the right. -->
             <Style x:Key="DiagLabel" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             </Style>
@@ -18,12 +16,10 @@
                 <Setter Property="IsTextSelectionEnabled" Value="True" />
                 <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
-            <!-- The numbers under the room-tuning words, in small print. -->
             <Style x:Key="SmallPrint" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
-            <!-- Icon buttons: about 32 x 32 (Microsoft's targeting guidance). -->
             <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
                 <Setter Property="Padding" Value="9" />
                 <Setter Property="Background" Value="Transparent" />
@@ -45,7 +41,6 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- The status sits under the model name, so large text can't push the buttons out. -->
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -65,7 +60,6 @@
                         TextWrapping="Wrap"
                         Visibility="Collapsed" />
                 </StackPanel>
-                <!-- No confirmation. The speakers come back on only with their own power button. -->
                 <Button
                     x:Name="PowerButton"
                     Grid.Column="1"
@@ -91,7 +85,6 @@
                 </Button>
             </Grid>
 
-            <!-- Once, on first start: Windows may hide new notification-area icons. -->
             <InfoBar
                 x:Name="FirstRunBar"
                 Grid.Row="1"
@@ -102,11 +95,10 @@
                 Title="Your volume is in the notification area"
                 Closed="FirstRunBar_Closed">
                 <InfoBar.ActionButton>
-                    <Button Content="Taskbar settings" Click="TaskbarSettings_Click" />
+                    <Button x:Name="TaskbarSettingsButton" Content="Taskbar settings" Click="TaskbarSettings_Click" />
                 </InfoBar.ActionButton>
             </InfoBar>
 
-            <!-- Why it isn't connected, when it isn't, with what to do about it. -->
             <InfoBar
                 x:Name="ConnectionBar"
                 Grid.Row="2"
@@ -114,12 +106,6 @@
                 IsOpen="False"
                 IsClosable="False" />
 
-            <!-- Sound mode above the volume. Segmented is the Toolkit's control for "a view or setting"
-                 with 2-5 choices; shown once the speaker has reported its mode. No visible label,
-                 since a label beside it looked like a fourth choice; Narrator reads "Sound mode".
-                 One grid for both rows, so the choices start where the slider starts: the mode's
-                 light sits in the column of the speaker icon, the choices span the slider and the
-                 number. -->
             <Grid Grid.Row="3" ColumnSpacing="8" Padding="0,0,8,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -130,11 +116,6 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <!-- The light the speaker shows for the mode: red, green or white,
-                     as a glowing LED. The speaker icon's size, centred above it; its colours
-                     are set in ShowModeLight. A click picks the next mode, so it
-                     is a Button, as Microsoft asks for an action: Enter and Space work too. Same
-                     size and look as the mute button below it. -->
                 <Button
                     x:Name="ModeLedButton"
                     Margin="0,0,0,8"
@@ -148,7 +129,6 @@
                     Click="ModeLedButton_Click">
                     <Grid x:Name="ModeLed" Width="18" Height="18">
                         <Ellipse x:Name="LedGlow" />
-                        <!-- The edge shows only for the white light, which a light background would hide. -->
                         <Ellipse
                             x:Name="LedCore"
                             Width="8"
@@ -182,7 +162,6 @@
                         ToolTipService.ToolTip="Equalizer curve in Settings" />
                 </controls:Segmented>
 
-                <!-- A toggle, so Narrator says whether it is on. -->
                 <ToggleButton
                     x:Name="MuteButton"
                     Grid.Row="1"
@@ -217,7 +196,7 @@
                     Text="–"
                     TextAlignment="Right"
                     VerticalAlignment="Center" />
-        </Grid>
+            </Grid>
         </Grid>
 
         <!-- Settings, diagnostics and About, behind the gear button. -->
@@ -236,16 +215,27 @@
                         <FontIcon Glyph="&#xE72B;" FontSize="14" />
                     </Button>
                     <TextBlock
+                        x:Name="SettingsTitleText"
                         Style="{StaticResource BodyStrongTextBlockStyle}"
                         Text="Settings"
                         VerticalAlignment="Center" />
                 </StackPanel>
 
-                <!-- Laid out as Microsoft's app-settings guidelines say: SettingsCard and SettingsExpander
-                     from the Windows Community Toolkit, BodyStrong section headers, About at the end.
-                     https://learn.microsoft.com/windows/apps/design/app-settings/guidelines-for-app-settings -->
                 <StackPanel Spacing="4">
-                    <TextBlock Margin="4,4,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Panel" />
+                    <TextBlock x:Name="SectionPanelText" Margin="4,4,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Panel" />
+                    <controls:SettingsCard
+                        x:Name="LanguageCard"
+                        Header="Language"
+                        Description="Changes take effect immediately.">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xF2B7;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ComboBox
+                            x:Name="LanguageBox"
+                            MinWidth="160"
+                            AutomationProperties.Name="Language"
+                            SelectionChanged="LanguageBox_SelectionChanged" />
+                    </controls:SettingsCard>
                     <controls:SettingsExpander
                         x:Name="AutoOpenExpander"
                         Header="Auto-open panel"
@@ -259,22 +249,21 @@
                             Toggled="ShowOnKnobSwitch_Toggled" />
                         <controls:SettingsExpander.Items>
                             <controls:SettingsCard x:Name="HideAfterCard" Header="Close after" ContentAlignment="Vertical">
-                                <!-- One group, one Tab stop, named for Narrator. -->
                                 <RadioButtons
                                     x:Name="HideAfterChoice"
                                     MaxColumns="4"
                                     AutomationProperties.Name="Close after"
                                     SelectionChanged="HideAfter_SelectionChanged">
-                                    <RadioButton Content="1 s" MinWidth="64" AutomationProperties.Name="1 second" />
-                                    <RadioButton Content="2 s" MinWidth="64" AutomationProperties.Name="2 seconds" />
-                                    <RadioButton Content="3 s" MinWidth="64" AutomationProperties.Name="3 seconds" />
-                                    <RadioButton Content="5 s" MinWidth="64" AutomationProperties.Name="5 seconds" />
+                                    <RadioButton x:Name="HideAfter1" Content="1 s" MinWidth="64" AutomationProperties.Name="1 second" />
+                                    <RadioButton x:Name="HideAfter2" Content="2 s" MinWidth="64" AutomationProperties.Name="2 seconds" />
+                                    <RadioButton x:Name="HideAfter3" Content="3 s" MinWidth="64" AutomationProperties.Name="3 seconds" />
+                                    <RadioButton x:Name="HideAfter5" Content="5 s" MinWidth="64" AutomationProperties.Name="5 seconds" />
                                 </RadioButtons>
                             </controls:SettingsCard>
                         </controls:SettingsExpander.Items>
                     </controls:SettingsExpander>
 
-                    <TextBlock Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Volume" />
+                    <TextBlock x:Name="SectionVolumeText" Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Volume" />
                     <controls:SettingsExpander x:Name="LimitExpander" Header="Volume limit">
                         <controls:SettingsExpander.HeaderIcon>
                             <FontIcon Glyph="&#xE72E;" />
@@ -284,7 +273,6 @@
                             AutomationProperties.Name="Volume limit"
                             Toggled="LimitSwitch_Toggled" />
                         <controls:SettingsExpander.Items>
-                            <!-- A slider over the whole volume range, so it's clear what 24 is out of. -->
                             <controls:SettingsCard
                                 x:Name="LimitCard"
                                 Header="Highest level"
@@ -375,10 +363,7 @@
                         </controls:SettingsExpander.Items>
                     </controls:SettingsExpander>
 
-                    <TextBlock Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Sound" />
-                    <!-- A ComboBox for 4+ choices (winui-design control map). The band sliders are
-                         horizontal because this page scrolls vertically (Microsoft's slider guidance:
-                         don't orient a slider along the page's panning direction). -->
+                    <TextBlock x:Name="SectionSoundText" Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Sound" />
                     <controls:SettingsExpander
                         x:Name="EqExpander"
                         Header="Equalizer"
@@ -399,57 +384,181 @@
                                 ContentAlignment="Vertical"
                                 HorizontalContentAlignment="Stretch"
                                 IsEnabled="False">
-                                <Grid x:Name="EqBandsGrid" ColumnSpacing="8" HorizontalAlignment="Stretch">
-                                    <!-- Lightweight styling: no accent fill from the left end, which
-                                         made a cut look like a boost; the thumb and the ticks show
-                                         the step. -->
-                                    <Grid.Resources>
-                                        <ResourceDictionary>
-                                            <ResourceDictionary.ThemeDictionaries>
-                                                <ResourceDictionary x:Key="Light">
-                                                    <StaticResource x:Key="SliderTrackValueFill" ResourceKey="SliderTrackFill" />
-                                                    <StaticResource x:Key="SliderTrackValueFillPointerOver" ResourceKey="SliderTrackFillPointerOver" />
-                                                    <StaticResource x:Key="SliderTrackValueFillPressed" ResourceKey="SliderTrackFillPressed" />
-                                                    <StaticResource x:Key="SliderTrackValueFillDisabled" ResourceKey="SliderTrackFillDisabled" />
-                                                </ResourceDictionary>
-                                                <ResourceDictionary x:Key="Dark">
-                                                    <StaticResource x:Key="SliderTrackValueFill" ResourceKey="SliderTrackFill" />
-                                                    <StaticResource x:Key="SliderTrackValueFillPointerOver" ResourceKey="SliderTrackFillPointerOver" />
-                                                    <StaticResource x:Key="SliderTrackValueFillPressed" ResourceKey="SliderTrackFillPressed" />
-                                                    <StaticResource x:Key="SliderTrackValueFillDisabled" ResourceKey="SliderTrackFillDisabled" />
-                                                </ResourceDictionary>
-                                                <ResourceDictionary x:Key="HighContrast">
-                                                    <StaticResource x:Key="SliderTrackValueFill" ResourceKey="SliderTrackFill" />
-                                                    <StaticResource x:Key="SliderTrackValueFillPointerOver" ResourceKey="SliderTrackFillPointerOver" />
-                                                    <StaticResource x:Key="SliderTrackValueFillPressed" ResourceKey="SliderTrackFillPressed" />
-                                                    <StaticResource x:Key="SliderTrackValueFillDisabled" ResourceKey="SliderTrackFillDisabled" />
-                                                </ResourceDictionary>
-                                            </ResourceDictionary.ThemeDictionaries>
-                                        </ResourceDictionary>
-                                    </Grid.Resources>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" MinWidth="40" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" MinWidth="24" />
-                                    </Grid.ColumnDefinitions>
-                                </Grid>
+                                <StackPanel Spacing="8" HorizontalAlignment="Stretch">
+                                    <Grid x:Name="EqBandsGrid" ColumnSpacing="8" HorizontalAlignment="Stretch">
+                                        <Grid.Resources>
+                                            <ResourceDictionary>
+                                                <ResourceDictionary.ThemeDictionaries>
+                                                    <ResourceDictionary x:Key="Light">
+                                                        <StaticResource x:Key="SliderTrackValueFill" ResourceKey="SliderTrackFill" />
+                                                        <StaticResource x:Key="SliderTrackValueFillPointerOver" ResourceKey="SliderTrackFillPointerOver" />
+                                                        <StaticResource x:Key="SliderTrackValueFillPressed" ResourceKey="SliderTrackFillPressed" />
+                                                        <StaticResource x:Key="SliderTrackValueFillDisabled" ResourceKey="SliderTrackFillDisabled" />
+                                                    </ResourceDictionary>
+                                                    <ResourceDictionary x:Key="Dark">
+                                                        <StaticResource x:Key="SliderTrackValueFill" ResourceKey="SliderTrackFill" />
+                                                        <StaticResource x:Key="SliderTrackValueFillPointerOver" ResourceKey="SliderTrackFillPointerOver" />
+                                                        <StaticResource x:Key="SliderTrackValueFillPressed" ResourceKey="SliderTrackFillPressed" />
+                                                        <StaticResource x:Key="SliderTrackValueFillDisabled" ResourceKey="SliderTrackFillDisabled" />
+                                                    </ResourceDictionary>
+                                                    <ResourceDictionary x:Key="HighContrast">
+                                                        <StaticResource x:Key="SliderTrackValueFill" ResourceKey="SliderTrackFill" />
+                                                        <StaticResource x:Key="SliderTrackValueFillPointerOver" ResourceKey="SliderTrackFillPointerOver" />
+                                                        <StaticResource x:Key="SliderTrackValueFillPressed" ResourceKey="SliderTrackFillPressed" />
+                                                        <StaticResource x:Key="SliderTrackValueFillDisabled" ResourceKey="SliderTrackFillDisabled" />
+                                                    </ResourceDictionary>
+                                                </ResourceDictionary.ThemeDictionaries>
+                                            </ResourceDictionary>
+                                        </Grid.Resources>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" MinWidth="40" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" MinWidth="24" />
+                                        </Grid.ColumnDefinitions>
+                                    </Grid>
+                                    <Button
+                                        x:Name="EqResetButton"
+                                        Content="Reset flat"
+                                        HorizontalAlignment="Right"
+                                        Click="EqResetButton_Click" />
+                                </StackPanel>
                             </controls:SettingsCard>
                         </controls:SettingsExpander.Items>
                     </controls:SettingsExpander>
 
-                    <!-- Room tuning (ConneX's "Acoustic Tuning") in everyday words, with the numbers
-                         in small print. -->
+                    <!-- Acoustic tuning: quick presets + fine Low Cutoff (20-100 Hz, 4 slopes, curve) + Acoustic Space + Desktop Control -->
                     <controls:SettingsExpander
                         x:Name="RoomExpander"
-                        Header="Room"
-                        Description="Bass for where the speakers stand.">
+                        Header="Acoustic tuning"
+                        Description="Low cutoff, acoustic space and desktop compensation.">
                         <controls:SettingsExpander.HeaderIcon>
                             <FontIcon Glyph="&#xE80F;" />
                         </controls:SettingsExpander.HeaderIcon>
                         <controls:SettingsExpander.Items>
                             <controls:SettingsCard
+                                x:Name="BassCard"
+                                Header="Low-cut quick preset"
+                                IsEnabled="False">
+                                <ComboBox
+                                    x:Name="BassBox"
+                                    MinWidth="150"
+                                    PlaceholderText="Custom"
+                                    AutomationProperties.Name="Low-cut quick preset"
+                                    SelectionChanged="BassBox_SelectionChanged" />
+                            </controls:SettingsCard>
+                            <controls:SettingsCard
+                                x:Name="LowCutCard"
+                                Header="Low cutoff"
+                                Description="High-pass filter frequency (20–100 Hz) and roll-off slope."
+                                ContentAlignment="Vertical"
+                                HorizontalContentAlignment="Stretch"
+                                IsEnabled="False">
+                                <StackPanel Spacing="10" HorizontalAlignment="Stretch">
+                                    <!-- Roll-off curve preview -->
+                                    <Border
+                                        Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="8,6">
+                                        <Canvas
+                                            x:Name="LowCutCanvas"
+                                            Height="110"
+                                            HorizontalAlignment="Stretch"
+                                            SizeChanged="LowCutCanvas_SizeChanged" />
+                                    </Border>
+
+                                    <!-- Frequency label + Reset button -->
+                                    <Grid>
+                                        <TextBlock
+                                            x:Name="LowCutFreqText"
+                                            Style="{StaticResource BodyStrongTextBlockStyle}"
+                                            VerticalAlignment="Center" />
+                                        <Button
+                                            x:Name="LowCutResetButton"
+                                            HorizontalAlignment="Right"
+                                            Padding="10,4"
+                                            Click="LowCutResetButton_Click">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <FontIcon Glyph="&#xE72C;" FontSize="12" />
+                                                <TextBlock x:Name="LowCutResetText" Text="Reset" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+
+                                    <!-- Frequency fine slider with - / + steppers -->
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button
+                                            x:Name="LowCutMinusButton"
+                                            Padding="8,4"
+                                            VerticalAlignment="Center"
+                                            Click="LowCutMinusButton_Click">
+                                            <FontIcon Glyph="&#xE738;" FontSize="12" />
+                                        </Button>
+                                        <Slider
+                                            x:Name="LowCutFreqSlider"
+                                            Grid.Column="1"
+                                            Minimum="20"
+                                            Maximum="100"
+                                            StepFrequency="5"
+                                            SmallChange="5"
+                                            LargeChange="10"
+                                            TickFrequency="10"
+                                            TickPlacement="BottomRight"
+                                            SnapsTo="StepValues"
+                                            VerticalAlignment="Center"
+                                            ValueChanged="LowCutFreqSlider_ValueChanged" />
+                                        <Button
+                                            x:Name="LowCutPlusButton"
+                                            Grid.Column="2"
+                                            Padding="8,4"
+                                            VerticalAlignment="Center"
+                                            Click="LowCutPlusButton_Click">
+                                            <FontIcon Glyph="&#xE710;" FontSize="12" />
+                                        </Button>
+                                    </Grid>
+
+                                    <!-- Roll-off slope: -6, -12, -18, -24 dB/Octave -->
+                                    <StackPanel Spacing="2">
+                                        <TextBlock
+                                            x:Name="LowCutSlopeText"
+                                            Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <Slider
+                                            x:Name="LowCutSlopeSlider"
+                                            Minimum="0"
+                                            Maximum="3"
+                                            StepFrequency="1"
+                                            SmallChange="1"
+                                            LargeChange="1"
+                                            TickFrequency="1"
+                                            TickPlacement="Inline"
+                                            SnapsTo="StepValues"
+                                            IsThumbToolTipEnabled="False"
+                                            ValueChanged="LowCutSlopeSlider_ValueChanged" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Style="{StaticResource CaptionTextBlockStyle}" Text="−6" HorizontalAlignment="Left" />
+                                            <TextBlock Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}" Text="−12" HorizontalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Style="{StaticResource CaptionTextBlockStyle}" Text="−18" HorizontalAlignment="Center" />
+                                            <TextBlock Grid.Column="3" Style="{StaticResource CaptionTextBlockStyle}" Text="−24" HorizontalAlignment="Right" />
+                                        </Grid>
+                                    </StackPanel>
+                                </StackPanel>
+                            </controls:SettingsCard>
+                            <controls:SettingsCard
                                 x:Name="WallCard"
-                                Header="Where the speakers stand"
+                                Header="Acoustic space"
+                                Description="Compensates for bass buildup near walls or corners."
                                 ContentAlignment="Vertical"
                                 HorizontalContentAlignment="Stretch"
                                 IsEnabled="False">
@@ -465,40 +574,111 @@
                                         TickPlacement="Inline"
                                         SnapsTo="StepValues"
                                         IsThumbToolTipEnabled="False"
-                                        AutomationProperties.Name="Where the speakers stand, from the middle of the room to a corner"
+                                        AutomationProperties.Name="Acoustic space"
                                         ValueChanged="WallSlider_ValueChanged" />
                                     <Grid>
-                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="Middle of the room" />
-                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="In a corner" HorizontalAlignment="Right" />
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Style="{StaticResource CaptionTextBlockStyle}" Text="0 dB" HorizontalAlignment="Left" />
+                                        <TextBlock Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}" Text="−1 dB" HorizontalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Style="{StaticResource CaptionTextBlockStyle}" Text="−2 dB" HorizontalAlignment="Center" />
+                                        <TextBlock Grid.Column="3" Style="{StaticResource CaptionTextBlockStyle}" Text="−3 dB" HorizontalAlignment="Center" />
+                                        <TextBlock Grid.Column="4" Style="{StaticResource CaptionTextBlockStyle}" Text="−4 dB" HorizontalAlignment="Right" />
+                                    </Grid>
+                                    <Grid Margin="0,2,0,0">
+                                        <TextBlock x:Name="WallLeftText" Style="{StaticResource SmallPrint}" Text="Middle of the room" />
+                                        <TextBlock x:Name="WallRightText" Style="{StaticResource SmallPrint}" Text="In a corner" HorizontalAlignment="Right" />
                                     </Grid>
                                     <TextBlock x:Name="WallNumbers" Style="{StaticResource SmallPrint}" />
                                 </StackPanel>
                             </controls:SettingsCard>
                             <controls:SettingsCard
-                                x:Name="BassCard"
-                                Header="Bass"
-                                IsEnabled="False">
-                                <ComboBox
-                                    x:Name="BassBox"
-                                    MinWidth="140"
-                                    PlaceholderText="Set in the Edifier app"
-                                    AutomationProperties.Name="Bass"
-                                    SelectionChanged="BassBox_SelectionChanged" />
-                            </controls:SettingsCard>
-                            <controls:SettingsCard
                                 x:Name="DeskCard"
-                                Header="On a desk"
+                                Header="Desktop control"
+                                Description="Compensates for reflections from a desk surface."
                                 IsEnabled="False">
                                 <ToggleSwitch
                                     x:Name="DeskSwitch"
-                                    AutomationProperties.Name="On a desk"
+                                    AutomationProperties.Name="Desktop control"
                                     Toggled="DeskSwitch_Toggled" />
                             </controls:SettingsCard>
                         </controls:SettingsExpander.Items>
                     </controls:SettingsExpander>
 
-                    <TextBlock Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Power" />
+                    <TextBlock x:Name="SectionSpeakerText" Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Speaker" />
                     <controls:SettingsCard
+                        x:Name="ChannelCard"
+                        Header="Audio channel"
+                        Description="Choose which side the main (powered) speaker stands on."
+                        IsEnabled="False">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE7F5;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ComboBox
+                            x:Name="ChannelBox"
+                            MinWidth="175"
+                            SelectionChanged="ChannelBox_SelectionChanged" />
+                    </controls:SettingsCard>
+                    <controls:SettingsCard
+                        x:Name="LdacCard"
+                        Header="HD audio codec (LDAC)"
+                        Description="Bluetooth audio quality preference. Switching may briefly reconnect Bluetooth."
+                        IsEnabled="False">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE8D6;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ComboBox
+                            x:Name="LdacBox"
+                            MinWidth="165"
+                            SelectionChanged="LdacBox_SelectionChanged" />
+                    </controls:SettingsCard>
+                    <controls:SettingsCard
+                        x:Name="PromptToneCard"
+                        Header="Prompt tone"
+                        Description="Speaker sound prompts for Bluetooth connection and actions."
+                        IsEnabled="False">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xEA8F;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ToggleSwitch
+                            x:Name="PromptToneSwitch"
+                            Toggled="PromptToneSwitch_Toggled" />
+                    </controls:SettingsCard>
+                    <controls:SettingsCard
+                        x:Name="RenameCard"
+                        Header="Bluetooth name"
+                        Description="Up to 30 UTF-8 bytes. Takes effect after restarting the speakers."
+                        ContentAlignment="Vertical"
+                        HorizontalContentAlignment="Stretch"
+                        IsEnabled="False">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE8AC;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                x:Name="RenameBox"
+                                MaxLength="30"
+                                PlaceholderText="Speaker name" />
+                            <Button
+                                x:Name="RenameButton"
+                                Grid.Column="1"
+                                Content="Save"
+                                Click="RenameButton_Click" />
+                        </Grid>
+                    </controls:SettingsCard>
+
+                    <TextBlock x:Name="SectionPowerText" Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Power" />
+                    <controls:SettingsCard
+                        x:Name="SleepOffCard"
                         Header="Turn off when the PC sleeps"
                         Description="Turn them back on with their power button.">
                         <controls:SettingsCard.HeaderIcon>
@@ -509,8 +689,6 @@
                             AutomationProperties.Name="Turn off when the PC sleeps"
                             Toggled="SleepOffSwitch_Toggled" />
                     </controls:SettingsCard>
-                    <!-- The speaker's own setting (0xB1/0xB2), shown as the speaker reports it; the knob
-                         (volume 0, double-press) changes the same setting. -->
                     <controls:SettingsCard
                         x:Name="PowerSavingCard"
                         Header="Power saving"
@@ -524,9 +702,9 @@
                             Toggled="PowerSavingSwitch_Toggled" />
                     </controls:SettingsCard>
 
-                    <TextBlock Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Connection" />
-                    <!-- Also in the notification-area menu; here for keyboard and Narrator users. -->
+                    <TextBlock x:Name="SectionConnectionText" Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Connection" />
                     <controls:SettingsCard
+                        x:Name="ConnectCard"
                         Header="Connect to speaker"
                         Description="Turn off to let the ConneX app connect.">
                         <controls:SettingsCard.HeaderIcon>
@@ -538,6 +716,7 @@
                             Toggled="ConnectSwitch_Toggled" />
                     </controls:SettingsCard>
                     <controls:SettingsCard
+                        x:Name="AutostartCard"
                         Header="Start with Windows">
                         <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE770;" />
@@ -547,7 +726,6 @@
                             AutomationProperties.Name="Start with Windows"
                             Toggled="AutostartSwitch_Toggled" />
                     </controls:SettingsCard>
-                    <!-- MCP: AI assistants control the speakers through this exe, started with the mcp switch (Program.cs). -->
                     <controls:SettingsExpander x:Name="McpExpander" Header="AI assistants (MCP)">
                         <controls:SettingsExpander.HeaderIcon>
                             <FontIcon Glyph="&#xE99A;" />
@@ -596,19 +774,22 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
-                                    <TextBlock Grid.Row="0" Style="{StaticResource DiagLabel}" Text="Status" />
+                                    <TextBlock x:Name="DiagStatusLabel" Grid.Row="0" Style="{StaticResource DiagLabel}" Text="Status" />
                                     <TextBlock Grid.Row="0" Grid.Column="1" x:Name="DiagStatus" Style="{StaticResource DiagValue}" />
-                                    <TextBlock Grid.Row="1" Style="{StaticResource DiagLabel}" Text="Speaker" />
+                                    <TextBlock x:Name="DiagSpeakerLabel" Grid.Row="1" Style="{StaticResource DiagLabel}" Text="Speaker" />
                                     <TextBlock Grid.Row="1" Grid.Column="1" x:Name="DiagSpeaker" Style="{StaticResource DiagValue}" />
-                                    <TextBlock Grid.Row="2" Style="{StaticResource DiagLabel}" Text="Firmware" />
+                                    <TextBlock x:Name="DiagFirmwareLabel" Grid.Row="2" Style="{StaticResource DiagLabel}" Text="Firmware" />
                                     <TextBlock Grid.Row="2" Grid.Column="1" x:Name="DiagFirmware" Style="{StaticResource DiagValue}" />
-                                    <TextBlock Grid.Row="3" Style="{StaticResource DiagLabel}" Text="Bluetooth address" />
+                                    <TextBlock x:Name="DiagAddressLabel" Grid.Row="3" Style="{StaticResource DiagLabel}" Text="Bluetooth address" />
                                     <TextBlock Grid.Row="3" Grid.Column="1" x:Name="DiagAddress" Style="{StaticResource DiagValue}" />
-                                    <TextBlock Grid.Row="4" Style="{StaticResource DiagLabel}" Text="Reconnects" />
-                                    <TextBlock Grid.Row="4" Grid.Column="1" x:Name="DiagReconnects" Style="{StaticResource DiagValue}" />
-                                    <TextBlock Grid.Row="5" Style="{StaticResource DiagLabel}" Text="Last error" />
-                                    <TextBlock Grid.Row="5" Grid.Column="1" x:Name="DiagError" Style="{StaticResource DiagValue}" />
+                                    <TextBlock x:Name="DiagDecodingLabel" Grid.Row="4" Style="{StaticResource DiagLabel}" Text="Audio decoding" />
+                                    <TextBlock Grid.Row="4" Grid.Column="1" x:Name="DiagDecoding" Style="{StaticResource DiagValue}" />
+                                    <TextBlock x:Name="DiagReconnectsLabel" Grid.Row="5" Style="{StaticResource DiagLabel}" Text="Reconnects" />
+                                    <TextBlock Grid.Row="5" Grid.Column="1" x:Name="DiagReconnects" Style="{StaticResource DiagValue}" />
+                                    <TextBlock x:Name="DiagErrorLabel" Grid.Row="6" Style="{StaticResource DiagLabel}" Text="Last error" />
+                                    <TextBlock Grid.Row="6" Grid.Column="1" x:Name="DiagError" Style="{StaticResource DiagValue}" />
                                 </Grid>
                             </controls:SettingsCard>
                             <controls:SettingsCard ContentAlignment="Left">
@@ -620,15 +801,14 @@
                         </controls:SettingsExpander.Items>
                     </controls:SettingsExpander>
 
-                    <!-- About: the only place the app icon appears inside the app (set in code). -->
-                    <TextBlock Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="About" />
+                    <TextBlock x:Name="SectionAboutText" Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="About" />
                     <controls:SettingsExpander x:Name="AboutExpander" Header="Edifier MR Volume">
-                        <!-- The app icon larger than the Toolkit's 20 px for setting icons. -->
                         <controls:SettingsExpander.Resources>
                             <x:Double x:Key="SettingsCardHeaderIconMaxSize">32</x:Double>
                         </controls:SettingsExpander.Resources>
                         <controls:SettingsExpander.Items>
                             <controls:SettingsCard
+                                x:Name="AboutGitHubCard"
                                 Header="GitHub repository"
                                 IsClickEnabled="True"
                                 Click="GitHubLink_Click">
@@ -637,6 +817,7 @@
                                 </controls:SettingsCard.ActionIcon>
                             </controls:SettingsCard>
                             <controls:SettingsCard
+                                x:Name="AboutReportCard"
                                 Header="Report a problem"
                                 IsClickEnabled="True"
                                 Click="ReportLink_Click">
@@ -645,10 +826,10 @@
                                 </controls:SettingsCard.ActionIcon>
                             </controls:SettingsCard>
                             <controls:SettingsCard
+                                x:Name="AboutUnofficialCard"
                                 Header="Unofficial"
                                 Description="Not affiliated with Edifier. MIT License." />
-                            <!-- Also in the notification-area menu; here for keyboard users. -->
-                            <controls:SettingsCard Header="Exit">
+                            <controls:SettingsCard x:Name="AboutExitCard" Header="Exit">
                                 <Button x:Name="ExitButton" Content="Exit" Click="ExitButton_Click" />
                             </controls:SettingsCard>
                         </controls:SettingsExpander.Items>
