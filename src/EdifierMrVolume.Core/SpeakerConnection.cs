@@ -73,6 +73,11 @@ public sealed class SpeakerConnection : IAsyncDisposable
     private EdifierProtocol.SoundState? _sound;
     private EdifierProtocol.EqCurve? _eq;
     private bool? _powerSaving;
+    private EdifierProtocol.DeviceCapabilities? _capabilities;
+    private EdifierProtocol.PromptToneState? _promptTone;
+    private EdifierProtocol.HdAudioCodecState? _hdAudioCodec;
+    private EdifierProtocol.AudioChannelState? _audioChannel;
+    private byte? _audioDecoding;
     /// <summary>EQ steps to apply; only the latest request counts (slider drags).</summary>
     private int[]? _pendingEq;
     /// <summary>Room tuning to apply; only the latest request counts.</summary>
@@ -189,6 +194,49 @@ public sealed class SpeakerConnection : IAsyncDisposable
         if (PowerSaving is null || State != SpeakerState.Connected) return false;
         _outbox.Enqueue(EdifierProtocol.SetPowerSaving(on));
         _outbox.Enqueue(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetPowerSaving));
+        Kick();
+        return true;
+    }
+
+    public EdifierProtocol.DeviceCapabilities? Capabilities { get { lock (_gate) return _capabilities; } }
+    public EdifierProtocol.PromptToneState? PromptTone { get { lock (_gate) return _promptTone; } }
+    public EdifierProtocol.HdAudioCodecState? HdAudioCodec { get { lock (_gate) return _hdAudioCodec; } }
+    public EdifierProtocol.AudioChannelState? AudioChannel { get { lock (_gate) return _audioChannel; } }
+    public byte? AudioDecoding { get { lock (_gate) return _audioDecoding; } }
+    public string? DeviceName { get { lock (_gate) return _deviceName; } }
+
+    public bool RequestPromptTone(bool enabled)
+    {
+        if (PromptTone is not { } current || State != SpeakerState.Connected) return false;
+        _outbox.Enqueue(EdifierProtocol.SetPromptTone(current.Group, enabled));
+        _outbox.Enqueue(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetPromptTone));
+        Kick();
+        return true;
+    }
+
+    public bool RequestHdAudioCodec(byte mode)
+    {
+        if (HdAudioCodec is not { } current || mode > 2 || State != SpeakerState.Connected) return false;
+        _outbox.Enqueue(EdifierProtocol.SetHdAudioCodec(current.Group, mode));
+        _outbox.Enqueue(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetHdAudioCodec));
+        Kick();
+        return true;
+    }
+
+    public bool RequestAudioChannel(byte channel)
+    {
+        if (AudioChannel is not { } current || State != SpeakerState.Connected) return false;
+        _outbox.Enqueue(EdifierProtocol.SetAudioChannel(current.Group, channel));
+        _outbox.Enqueue(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetAudioChannel));
+        Kick();
+        return true;
+    }
+
+    public bool RequestModelName(string name)
+    {
+        if (State != SpeakerState.Connected) return false;
+        _outbox.Enqueue(EdifierProtocol.SetModelName(name));
+        _outbox.Enqueue(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetModelName));
         Kick();
         return true;
     }
@@ -681,6 +729,12 @@ public sealed class SpeakerConnection : IAsyncDisposable
                 await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetEq), ct).ConfigureAwait(false);
                 // Power saving changes only here or with the knob, which pushes 0xB1: read once.
                 await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetPowerSaving), ct).ConfigureAwait(false);
+                // Device capability bitmap + verified MR5BT/ConneX V2 settings (prompt tone, LDAC, channel, Hi-Res decoding).
+                await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetCapabilities), ct).ConfigureAwait(false);
+                await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetPromptTone), ct).ConfigureAwait(false);
+                await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetHdAudioCodec), ct).ConfigureAwait(false);
+                await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetAudioChannel), ct).ConfigureAwait(false);
+                await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetAudioDecoding), ct).ConfigureAwait(false);
             }
 
             // The speaker pushes mode changes; this only catches a missed one.
@@ -863,6 +917,51 @@ public sealed class SpeakerConnection : IAsyncDisposable
                 lock (_gate) _deviceName = name;
                 StateChanged?.Invoke(this, EventArgs.Empty);
             }
+            else if (EdifierProtocol.TryDecodeCapabilities(frame, out var caps))
+            {
+                lock (_gate) _capabilities = caps;
+                StateChanged?.Invoke(this, EventArgs.Empty);
+            }
+            else if (EdifierProtocol.TryDecodePromptTone(frame, out var promptTone))
+            {
+                bool changed;
+                lock (_gate)
+                {
+                    changed = _promptTone != promptTone;
+                    _promptTone = promptTone;
+                }
+                if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
+            }
+            else if (EdifierProtocol.TryDecodeHdAudioCodec(frame, out var codec))
+            {
+                bool changed;
+                lock (_gate)
+                {
+                    changed = _hdAudioCodec != codec;
+                    _hdAudioCodec = codec;
+                }
+                if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
+            }
+            else if (EdifierProtocol.TryDecodeAudioChannel(frame, out var channel))
+            {
+                bool changed;
+                lock (_gate)
+                {
+                    changed = _audioChannel != channel;
+                    _audioChannel = channel;
+                }
+                if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
+            }
+            else if (EdifierProtocol.TryDecodeAudioDecoding(frame, out var decoding))
+            {
+                bool changed;
+                lock (_gate)
+                {
+                    changed = _audioDecoding != decoding;
+                    _audioDecoding = decoding;
+                }
+                if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
+            }
         }
     }
 
@@ -893,6 +992,11 @@ public sealed class SpeakerConnection : IAsyncDisposable
             _sound = null;
             _eq = null;
             _powerSaving = null;
+            _capabilities = null;
+            _promptTone = null;
+            _hdAudioCodec = null;
+            _audioChannel = null;
+            _audioDecoding = null;
             _replyWaiter = null;
             _connectedSince = null;
         }

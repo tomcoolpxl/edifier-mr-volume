@@ -48,6 +48,7 @@ PROFILES = {
     "MR4.5 (8625)": ("00007c03-0000-1000-8000-00805f9b34fb", "48097c03-1a48-11e9-ab14-d663bd873d93"),
     "MR4 MKII (8625)": ("00007d03-0000-1000-8000-00805f9b34fb", "48097d03-1a48-11e9-ab14-d663bd873d93"),
     "MR5 (8625)": ("00007e03-0000-1000-8000-00805f9b34fb", "48097e03-1a48-11e9-ab14-d663bd873d93"),
+    "MR5BT": ("00000a03-0000-1000-8000-00805f9b34fb", "48090a03-1a48-11e9-ab14-d663bd873d93"),
 }
 SEARCH_TO_MODEL = {s.lower(): m for m, (s, _) in PROFILES.items()}
 SERVICE_TO_MODEL = {svc.lower(): m for m, (_, svc) in PROFILES.items()}

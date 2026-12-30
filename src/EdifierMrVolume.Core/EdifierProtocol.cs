@@ -37,6 +37,8 @@ public static class EdifierProtocol
         new("MR5", new("00003a01-0000-1000-8000-00805f9b34fb"), new("48093a01-1a48-11e9-ab14-d663bd873d93")),
         // Later MR5 revision with the 8625 DSP (UUIDs from EdifierControl; not tested here).
         new("MR5 (8625)", new("00007e03-0000-1000-8000-00805f9b34fb"), new("48097e03-1a48-11e9-ab14-d663bd873d93")),
+        // MR5BT (China domestic revision): verified on hardware with firmware 1.0.3 (model name "EDIFIER MR5BT").
+        new("MR5BT", new("00000a03-0000-1000-8000-00805f9b34fb"), new("48090a03-1a48-11e9-ab14-d663bd873d93")),
     };
 
     public static SpeakerModel? ModelForService(Guid serviceUuid) =>
@@ -49,8 +51,26 @@ public static class EdifierProtocol
     public const byte CmdSetVolume = 0x67;
     /// <summary>Firmware version; the MR4.5 answers <c>01 00 00</c> for 1.0.0.</summary>
     public const byte CmdGetFirmware = 0xC6;
-    /// <summary>Model name as ASCII; the MR4.5 answers "EDIFIER MR4.5".</summary>
+    /// <summary>Model name as ASCII/UTF-8; the MR4.5 answers "EDIFIER MR4.5".</summary>
     public const byte CmdGetModelName = 0xC9;
+    /// <summary>Sets the Bluetooth name as UTF-8 (up to 30 bytes); takes effect after reboot.</summary>
+    public const byte CmdSetModelName = 0xCA;
+    /// <summary>Device capability bitmap (24-31 bytes) indicating genuinely supported settings.</summary>
+    public const byte CmdGetCapabilities = 0xD8;
+    /// <summary>Live audio decoding / Hi-Res status (1 byte, e.g. 0x0D = Hi-Res Dual).</summary>
+    public const byte CmdGetAudioDecoding = 0x68;
+    /// <summary>Prompt tone query: [groupIndex][enabled].</summary>
+    public const byte CmdGetPromptTone = 0x86;
+    /// <summary>Prompt tone set: [groupIndex][0x01][enabled].</summary>
+    public const byte CmdSetPromptTone = 0x87;
+    /// <summary>HD audio codec (LDAC) query: [groupIndex][mode] (0=Off, 1=48kHz, 2=96kHz).</summary>
+    public const byte CmdGetHdAudioCodec = 0x91;
+    /// <summary>HD audio codec (LDAC) set: [groupIndex][mode].</summary>
+    public const byte CmdSetHdAudioCodec = 0x92;
+    /// <summary>Audio channel configuration query: [groupIndex][channelIndex].</summary>
+    public const byte CmdGetAudioChannel = 0xBB;
+    /// <summary>Audio channel configuration set: [groupIndex][channelIndex].</summary>
+    public const byte CmdSetAudioChannel = 0xBC;
     /// <summary>Sound mode and room tuning: [mode][index][byte0][lowCut][slope][space][desktop].</summary>
     public const byte CmdGetSoundMode = 0xD5;
     /// <summary>Sets the same 7 bytes; the speaker acks 01 and pushes 0xD5.</summary>
@@ -307,6 +327,103 @@ public static class EdifierProtocol
         if (!frame.ChecksumOk || frame.Command != CmdGetModelName || frame.Payload.Length == 0) return false;
         name = System.Text.Encoding.UTF8.GetString(frame.Payload).Trim('\0', ' ');
         return name.Length > 0;
+    }
+
+    public const int MaxModelNameBytes = 30;
+
+    public static byte[] SetModelName(string name)
+    {
+        var trimmed = (name ?? "").Trim();
+        if (trimmed.Length == 0) throw new ArgumentException("Name cannot be empty.", nameof(name));
+        var bytes = System.Text.Encoding.UTF8.GetBytes(trimmed);
+        if (bytes.Length > MaxModelNameBytes)
+            throw new ArgumentException($"Name must be at most {MaxModelNameBytes} UTF-8 bytes.", nameof(name));
+        return BuildCommand(CmdSetModelName, bytes);
+    }
+
+    /// <summary>Decoded subset of the 0xD8 capability bitmap.</summary>
+    public sealed record DeviceCapabilities(
+        bool SupportsBtNameSet,
+        bool SupportsHiRes,
+        bool SupportsPromptTone,
+        bool SupportsHdAudioCodec,
+        bool SupportsEnergySaving,
+        bool SupportsAudioChannel);
+
+    public static bool TryDecodeCapabilities(Frame frame, out DeviceCapabilities caps)
+    {
+        caps = null!;
+        var p = frame.Payload;
+        if (!frame.ChecksumOk || frame.Command != CmdGetCapabilities || p.Length < 22) return false;
+        byte At(int i) => i < p.Length ? p[i] : (byte)0;
+        caps = new DeviceCapabilities(
+            SupportsBtNameSet: At(3) != 0,
+            SupportsHiRes: (At(20) & 0x04) != 0,
+            SupportsPromptTone: (At(21) & 0x20) != 0,
+            SupportsHdAudioCodec: (At(22) & 0x01) != 0,
+            SupportsEnergySaving: (At(23) & 0x01) != 0,
+            SupportsAudioChannel: (At(23) & 0x80) != 0);
+        return true;
+    }
+
+    /// <summary>Prompt tone state (0x86/0x87): [groupIndex][enabled].</summary>
+    public sealed record PromptToneState(byte Group, bool Enabled);
+
+    public static bool TryDecodePromptTone(Frame frame, out PromptToneState state)
+    {
+        state = null!;
+        if (!frame.ChecksumOk || frame.Command != CmdGetPromptTone || frame.Payload.Length < 2 || frame.Payload[1] > 1)
+            return false;
+        state = new PromptToneState(frame.Payload[0], frame.Payload[1] == 1);
+        return true;
+    }
+
+    public static byte[] SetPromptTone(byte group, bool enabled) =>
+        BuildCommand(CmdSetPromptTone, [group, 0x01, (byte)(enabled ? 1 : 0)]);
+
+    /// <summary>HD Audio Codec / LDAC state (0x91/0x92): [groupIndex][mode] (0=Off, 1=48kHz, 2=96kHz).</summary>
+    public sealed record HdAudioCodecState(byte Group, byte Mode);
+
+    public static bool TryDecodeHdAudioCodec(Frame frame, out HdAudioCodecState state)
+    {
+        state = null!;
+        if (!frame.ChecksumOk || frame.Command != CmdGetHdAudioCodec || frame.Payload.Length < 2 || frame.Payload[1] > 2)
+            return false;
+        state = new HdAudioCodecState(frame.Payload[0], frame.Payload[1]);
+        return true;
+    }
+
+    public static byte[] SetHdAudioCodec(byte group, byte mode)
+    {
+        if (mode > 2) throw new ArgumentOutOfRangeException(nameof(mode));
+        return BuildCommand(CmdSetHdAudioCodec, [group, mode]);
+    }
+
+    /// <summary>
+    /// Audio channel configuration (0xBB/0xBC): [groupIndex][channelIndex].
+    /// Group 4 (MR5BT): 1 = Right main / Left sub, 2 = Left main / Right sub.
+    /// </summary>
+    public sealed record AudioChannelState(byte Group, byte Channel);
+
+    public static bool TryDecodeAudioChannel(Frame frame, out AudioChannelState state)
+    {
+        state = null!;
+        if (!frame.ChecksumOk || frame.Command != CmdGetAudioChannel || frame.Payload.Length < 2)
+            return false;
+        state = new AudioChannelState(frame.Payload[0], frame.Payload[1]);
+        return true;
+    }
+
+    public static byte[] SetAudioChannel(byte group, byte channel) =>
+        BuildCommand(CmdSetAudioChannel, [group, channel]);
+
+    public static bool TryDecodeAudioDecoding(Frame frame, out byte code)
+    {
+        code = 0;
+        if (!frame.ChecksumOk || frame.Command != CmdGetAudioDecoding || frame.Payload.Length == 0)
+            return false;
+        code = frame.Payload[0];
+        return true;
     }
 
     public static SpeakerModel? ModelForAdvertisedUuid(Guid uuid) =>
