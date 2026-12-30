@@ -134,17 +134,17 @@ public sealed partial class VolumeWindow
         StartExpander.Header = Strings.StartVolumeHeader;
         AutomationProperties.SetName(StartSwitch, Strings.StartVolumeHeader);
         StartCard.Header = Strings.LevelHeader;
-        AutomationProperties.SetName(StartSlider, Strings.LevelHeader);
+        AutomationProperties.SetName(StartSlider, Strings.LevelName);
         StartValue.Text = Strings.LevelOfMax(_settings.StartVolume, VolumeMax);
 
         HotkeysExpander.Header = Strings.HotkeysHeader;
         AutomationProperties.SetName(HotkeysSwitch, Strings.HotkeysHeader);
         HotkeyKeysCard.Header = Strings.HoldKeysHeader;
-        AutomationProperties.SetName(HotkeyKeysBox, Strings.HoldKeysHeader);
+        AutomationProperties.SetName(HotkeyKeysBox, Strings.HoldKeysName);
 
         // Equalizer
         EqExpander.Header = Strings.EqHeader;
-        AutomationProperties.SetName(PresetBox, Strings.EqHeader);
+        AutomationProperties.SetName(PresetBox, Strings.EqPresetName);
         EqBandsCard.Header = Strings.EqBandsHeader;
         UpdateEqResetButton();
         RefreshEqScaleLabels();
@@ -201,7 +201,7 @@ public sealed partial class VolumeWindow
         AutomationProperties.SetName(McpSwitch, Strings.McpHeader);
         McpCommandCard.Header = Strings.McpCmdHeader;
         McpCopyButton.Content = Strings.Copy;
-        AutomationProperties.SetName(McpCopyButton, Strings.Copy);
+        AutomationProperties.SetName(McpCopyButton, Strings.CopyName);
 
         // Diagnostics & About
         DiagExpander.Header = Strings.DiagHeader;
