@@ -454,7 +454,14 @@ public sealed partial class VolumeWindow
     private bool _updatingPowerSaving;
     private bool _updatingDevice;
     private string? _lastSyncedDeviceName;
+    /// <summary>How the last rename went, shown instead of the description; null when there is nothing to say.</summary>
+    private Func<string>? _renameResult;
 
+    /// <summary>
+    /// The Speaker section: each card shows only when the connected speaker reports the feature
+    /// itself (0xD8) and has said what it is set to. Without a reply there is no card, and
+    /// without a card no section header.
+    /// </summary>
     private void UpdateDeviceSettings(bool connected)
     {
         var caps = connected ? _speaker.Capabilities : null;
@@ -462,46 +469,31 @@ public sealed partial class VolumeWindow
         // Audio channel (0xBB/0xBC, Group 4: 1=RightMain, 2=LeftMain)
         var ch = connected ? _speaker.AudioChannel : null;
         var chSupported = caps is { SupportsAudioChannel: true } && ch is { Group: 4, Channel: 1 or 2 };
-        ChannelCard.IsEnabled = chSupported;
-        ChannelCard.Description = !connected ? Strings.NotConnectedYet
-            : chSupported ? Strings.ChannelDesc
-            : caps is not null ? Strings.NotSupportedByModel
-            : Strings.NotConnectedYet;
+        ShowCard(ChannelCard, chSupported);
+        ChannelCard.Description = Strings.ChannelDesc;
 
         // HD Audio Codec / LDAC (0x91/0x92: 0=Off, 1=48kHz, 2=96kHz)
         var ldac = connected ? _speaker.HdAudioCodec : null;
         var ldacSupported = caps is { SupportsHdAudioCodec: true } && ldac is { Mode: <= 2 };
-        LdacCard.IsEnabled = ldacSupported;
-        LdacCard.Description = !connected ? Strings.NotConnectedYet
-            : ldacSupported ? Strings.LdacDesc
-            : caps is not null ? Strings.NotSupportedByModel
-            : Strings.NotConnectedYet;
+        ShowCard(LdacCard, ldacSupported);
+        LdacCard.Description = Strings.LdacDesc;
 
         // Prompt tone (0x86/0x87)
         var tone = connected ? _speaker.PromptTone : null;
         var toneSupported = caps is { SupportsPromptTone: true } && tone is not null;
-        PromptToneCard.IsEnabled = toneSupported;
-        PromptToneCard.Description = !connected ? Strings.NotConnectedYet
-            : toneSupported ? Strings.PromptToneDesc
-            : caps is not null ? Strings.NotSupportedByModel
-            : Strings.NotConnectedYet;
+        ShowCard(PromptToneCard, toneSupported);
+        PromptToneCard.Description = Strings.PromptToneDesc;
 
         // Bluetooth name rename (0xC9/0xCA)
         var nameSupported = caps is { SupportsBtNameSet: true } && _speaker.DeviceName is not null;
-        RenameCard.IsEnabled = nameSupported;
+        ShowCard(RenameCard, nameSupported);
         if (!connected)
         {
-            RenameCard.Description = Strings.NotConnectedYet;
             _lastSyncedDeviceName = null;
+            _renameResult = null;
         }
-        else if (caps is { SupportsBtNameSet: false })
-        {
-            RenameCard.Description = Strings.NotSupportedByModel;
-        }
-        else if (!Equals(RenameCard.Description, Strings.RenameSaved) && !Equals(RenameCard.Description, Strings.RenameTooLong))
-        {
-            RenameCard.Description = Strings.RenameDesc;
-        }
+        RenameCard.Description = _renameResult?.Invoke() ?? Strings.RenameDesc;
+        ShowCard(SectionSpeakerText, chSupported || ldacSupported || toneSupported || nameSupported);
 
         _updatingDevice = true;
         try
@@ -532,6 +524,12 @@ public sealed partial class VolumeWindow
         }
     }
 
+    private static void ShowCard(FrameworkElement card, bool show)
+    {
+        var visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (card.Visibility != visibility) card.Visibility = visibility;
+    }
+
     private void ChannelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_built || _updatingDevice || ChannelBox.SelectedIndex < 0) return;
@@ -555,22 +553,31 @@ public sealed partial class VolumeWindow
             Log.Write($"Prompt tone -> {(PromptToneSwitch.IsOn ? "on" : "off")}");
     }
 
-    private void RenameButton_Click(object sender, RoutedEventArgs e)
+    private async void RenameButton_Click(object sender, RoutedEventArgs e)
     {
         if (!_built) return;
         var text = (RenameBox.Text ?? "").Trim();
         var byteCount = System.Text.Encoding.UTF8.GetByteCount(text);
         if (text.Length == 0 || byteCount > EdifierProtocol.MaxModelNameBytes)
         {
-            RenameCard.Description = Strings.RenameTooLong;
+            ShowRenameResult(() => Strings.RenameTooLong);
             return;
         }
-        if (_speaker.RequestModelName(text))
-        {
-            _lastSyncedDeviceName = text;
-            RenameCard.Description = Strings.RenameSaved;
-            Log.Write($"Bluetooth name -> {text}");
-        }
+        // "Saved" only once the speaker has said so: no answer within 1.5 s is a failure.
+        ShowRenameResult(null);
+        RenameButton.IsEnabled = false;
+        Log.Write($"Bluetooth name -> {text}");
+        var saved = await _speaker.SetModelNameAsync(text);
+        if (_exiting) return;
+        RenameButton.IsEnabled = true;
+        Log.Write(saved ? "Bluetooth name saved." : "Bluetooth name not saved: the speaker didn't confirm it.");
+        ShowRenameResult(saved ? () => Strings.RenameSaved : () => Strings.RenameFailed);
+    }
+
+    private void ShowRenameResult(Func<string>? result)
+    {
+        _renameResult = result;
+        RenameCard.Description = result?.Invoke() ?? Strings.RenameDesc;
     }
 
     private void UpdatePowerSaving(bool? on)

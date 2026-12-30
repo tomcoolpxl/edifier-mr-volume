@@ -68,8 +68,14 @@ public sealed class SpeakerConnection : IAsyncDisposable
     private readonly SemaphoreSlim _kick = new(0);
     private readonly SemaphoreSlim _wake = new(0);
     private readonly HashSet<ulong> _ignored = [];
+    /// <summary>
+    /// A command waiting to be written, and who to tell whether the speaker answered it (false
+    /// too when the link went before it was sent).
+    /// </summary>
+    private readonly record struct QueuedCommand(byte[] Packet, TaskCompletionSource<bool>? Answered = null);
+
     /// <summary>Commands waiting to be written (power saving); sent before the next poll.</summary>
-    private readonly System.Collections.Concurrent.ConcurrentQueue<byte[]> _outbox = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<QueuedCommand> _outbox = new();
     private EdifierProtocol.SoundState? _sound;
     private EdifierProtocol.EqCurve? _eq;
     private bool? _powerSaving;
@@ -192,8 +198,8 @@ public sealed class SpeakerConnection : IAsyncDisposable
     public bool RequestPowerSaving(bool on)
     {
         if (PowerSaving is null || State != SpeakerState.Connected) return false;
-        _outbox.Enqueue(EdifierProtocol.SetPowerSaving(on));
-        _outbox.Enqueue(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetPowerSaving));
+        _outbox.Enqueue(new(EdifierProtocol.SetPowerSaving(on)));
+        _outbox.Enqueue(new(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetPowerSaving)));
         Kick();
         return true;
     }
@@ -214,8 +220,8 @@ public sealed class SpeakerConnection : IAsyncDisposable
     {
         if (PromptTone is not { } current || Capabilities is not { SupportsPromptTone: true }
             || State != SpeakerState.Connected) return false;
-        _outbox.Enqueue(EdifierProtocol.SetPromptTone(current.Group, enabled));
-        _outbox.Enqueue(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetPromptTone));
+        _outbox.Enqueue(new(EdifierProtocol.SetPromptTone(current.Group, enabled)));
+        _outbox.Enqueue(new(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetPromptTone)));
         Kick();
         return true;
     }
@@ -224,8 +230,8 @@ public sealed class SpeakerConnection : IAsyncDisposable
     {
         if (HdAudioCodec is not { } current || Capabilities is not { SupportsHdAudioCodec: true }
             || mode > 2 || State != SpeakerState.Connected) return false;
-        _outbox.Enqueue(EdifierProtocol.SetHdAudioCodec(current.Group, mode));
-        _outbox.Enqueue(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetHdAudioCodec));
+        _outbox.Enqueue(new(EdifierProtocol.SetHdAudioCodec(current.Group, mode)));
+        _outbox.Enqueue(new(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetHdAudioCodec)));
         Kick();
         return true;
     }
@@ -233,20 +239,31 @@ public sealed class SpeakerConnection : IAsyncDisposable
     public bool RequestAudioChannel(byte channel)
     {
         if (AudioChannel is not { } current || Capabilities is not { SupportsAudioChannel: true }
-            || State != SpeakerState.Connected) return false;
-        _outbox.Enqueue(EdifierProtocol.SetAudioChannel(current.Group, channel));
-        _outbox.Enqueue(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetAudioChannel));
+            || !EdifierProtocol.IsAudioChannel(channel) || State != SpeakerState.Connected) return false;
+        _outbox.Enqueue(new(EdifierProtocol.SetAudioChannel(current.Group, channel)));
+        _outbox.Enqueue(new(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetAudioChannel)));
         Kick();
         return true;
     }
 
-    public bool RequestModelName(string name)
+    /// <summary>
+    /// Sets the Bluetooth name. True only once the speaker has acknowledged it; false when it
+    /// doesn't, can't, or the link goes first.
+    /// </summary>
+    public Task<bool> SetModelNameAsync(string name)
     {
-        if (Capabilities is not { SupportsBtNameSet: true } || State != SpeakerState.Connected) return false;
-        _outbox.Enqueue(EdifierProtocol.SetModelName(name));
-        _outbox.Enqueue(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetModelName));
+        if (Capabilities is not { SupportsBtNameSet: true } || State != SpeakerState.Connected) return Task.FromResult(false);
+        var answered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _outbox.Enqueue(new(EdifierProtocol.SetModelName(name), answered));
+        _outbox.Enqueue(new(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetModelName)));
         Kick();
-        return true;
+        return answered.Task;
+    }
+
+    /// <summary>Drops commands meant for a link that's gone, and says they weren't answered.</summary>
+    private void DropQueued()
+    {
+        while (_outbox.TryDequeue(out var stale)) stale.Answered?.TrySetResult(false);
     }
 
     /// <summary>Shown while the speakers are off because this app switched them off.</summary>
@@ -583,6 +600,7 @@ public sealed class SpeakerConnection : IAsyncDisposable
         _linkSuspect = false;
         // A request made before this link existed is stale; don't apply it now.
         Interlocked.Exchange(ref _pendingSet, -1);
+        DropQueued();
 
         _device = await BluetoothLEDevice.FromBluetoothAddressAsync(address).AsTask(ct).ConfigureAwait(false)
             ?? throw new InvalidOperationException("Windows could not open the speaker.");
@@ -688,7 +706,15 @@ public sealed class SpeakerConnection : IAsyncDisposable
             // One command at a time, each after the speaker has answered the previous one.
             while (_outbox.TryDequeue(out var queued))
             {
-                await WriteAndWaitAsync(queued, ct).ConfigureAwait(false);
+                var answered = false;
+                try
+                {
+                    answered = await WriteAndWaitAsync(queued.Packet, ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    queued.Answered?.TrySetResult(answered); // also when the link goes meanwhile
+                }
                 nextModePoll = Environment.TickCount64 + 400; // read the result back soon
             }
 
@@ -991,7 +1017,7 @@ public sealed class SpeakerConnection : IAsyncDisposable
     private async Task TearDownAsync()
     {
         Interlocked.Exchange(ref _pendingSet, -1);
-        while (_outbox.TryDequeue(out _)) { } // a mode switch for a link that's gone is stale
+        DropQueued();
         Interlocked.Exchange(ref _pendingEq, null);
         Interlocked.Exchange(ref _pendingTuning, null);
         Interlocked.Exchange(ref _pendingMode, -1);
