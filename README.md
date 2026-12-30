@@ -22,6 +22,7 @@ any audio input and doesn't touch the Windows volume.
 | MR4.5 | Tested |
 | MR3 | Should work: same protocol, verified on an MR3 by other projects (see Credits). Not tested with this app. |
 | MR5 | Should work: same volume messages in MR5 captures. Not tested with this app. |
+| MR5BT (China domestic) | Tested (firmware 1.0.3) |
 | MR4.5 / MR5 with the 8625 DSP | Should work, not tested |
 
 Reports for the untested models are welcome.
@@ -43,12 +44,14 @@ Settings, behind the gear:
 
 | Setting | What it does |
 | --- | --- |
+| Language | English or Simplified Chinese (follows system by default, switches immediately). |
 | Auto-open panel | Shows the panel for a moment when you turn the knob. Over a full-screen video or game, a small volume bar instead; click it to hide it. Off by default. |
 | Volume limit | The app never sets the volume higher (24 by default). The knob isn't limited. |
 | Start volume | Sets a volume when the app first connects after it starts. Off by default. |
 | Keyboard shortcuts | Ctrl+Alt+Up and Down change the volume in any app, Ctrl+Alt+M mutes. Other keys to choose. Off by default. |
-| Equalizer | Deep bass, Balanced, Deep + balanced, or Your curve (9 bands). Switches to Custom mode. |
-| Room | Where the speakers stand, how much bass, and whether they're on a desk. |
+| Equalizer | Deep bass, Balanced, Deep + balanced, or Your curve (9 bands, with flat reset). Switches to Custom mode. |
+| Acoustic tuning | Quick bass presets plus fine low-cutoff frequency (20-100 Hz in 5 Hz steps) and roll-off slope (-6 to -24 dB/oct) with curve preview, acoustic space (0 to -4 dB), and desktop control. |
+| Speaker | Model-gated settings from the capability bitmap: audio channel (left/right main), HD audio codec (LDAC), prompt tone, and Bluetooth rename. |
 | Turn off when the PC sleeps | Off by default. |
 | Power saving | The speakers' own standby after 15 minutes without sound. |
 | AI assistants (MCP) | Lets Claude, VS Code and other MCP apps control the speakers. Off by default. See below. |

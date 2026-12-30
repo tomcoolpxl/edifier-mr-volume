@@ -9,12 +9,13 @@ The sources are listed under Credits in the [README](../README.md#credits).
 | --- | --- |
 | Advertised name | `EDIFIER BLE`, manufacturer id `0x07E0` |
 | Advertised search UUID | `00006303-0000-1000-8000-00805f9b34fb` |
-| Control service | `48096303-1a48-11e9-ab14-d663bd873d93` (MR3: `4809f301-...`, MR5: `48093a01-...`) |
+| Control service | `48096303-1a48-11e9-ab14-d663bd873d93` (MR3: `4809f301-...`, MR5: `48093a01-...`, MR5BT: `48090a03-...`) |
 | Notify characteristic | `48090001-1a48-11e9-ab14-d663bd873d93` |
 | Write characteristic | `48090002-1a48-11e9-ab14-d663bd873d93` |
 
-The 8625 DSP revisions of the MR4.5 and MR5 reportedly use `...7c03...` instead of
-`...6303...`; the app tries both.
+The 8625 DSP revisions of the MR4.5 and MR5 reportedly use `...7c03...` / `...7e03...`. The
+China-domestic MR5BT (verified on firmware 1.0.3) advertises `00000a03-...` and exposes control
+service `48090a03-...`.
 
 ## Packets
 
@@ -28,7 +29,15 @@ the bytes before it, & 0xFF. The app code is `0C`. Replies start with `BB EC`.
 | `0x66` get volume | `AA 0C 66 00 00 1C` | `BB EC 66 00 02 1E 13 40`: max 30, now 19. Also sent on every knob step. | yes, every 5 s |
 | `0x67` set volume | `AA 0C 67 00 01 <level> <sum>` | ack, then a `0x66` reply | yes |
 | `0xC6` firmware | `AA 0C C6 00 00 7C` | `01 00 00` = 1.0.0 | Diagnostics |
-| `0xC9` model name | `AA 0C C9 00 00 7F` | `EDIFIER MR4.5` | Diagnostics |
+| `0xC9` model name | `AA 0C C9 00 00 7F` | `EDIFIER MR4.5` (UTF-8) | Diagnostics / Speaker settings |
+| `0xCA` set Bluetooth name | UTF-8 name, 1-30 bytes | ack; takes effect after speaker reboot | yes |
+| `0x68` audio decoding | `AA 0C 68 00 00 1E` | 1 byte (e.g. `0D` = Hi-Res Dual on MR5BT) | Diagnostics |
+| `0x86` prompt tone | `AA 0C 86 00 00 3C` | `[group][enabled]` (`02 01` on MR5BT) | yes, once per connection |
+| `0x87` set prompt tone | `[group][01][enabled]` | ack | yes |
+| `0x91` HD audio codec (LDAC) | `AA 0C 91 00 00 47` | `[group][mode]` (`0F 01` on MR5BT; 0=Off, 1=48 kHz, 2=96 kHz) | yes, once per connection |
+| `0x92` set HD audio codec | `[group][mode]` | ack | yes |
+| `0xBB` audio channel | `AA 0C BB 00 00 71` | `[group][channel]` (`04 01` on MR5BT; group 4: 1=Right main, 2=Left main) | yes, once per connection |
+| `0xBC` set audio channel | `[group][channel]` | ack | yes |
 | `0xD5` sound mode and room tuning | `AA 0C D5 00 00 8B` | `00 02 00 1E 03 00 01`: mode 0 (Monitor), then six room-tuning bytes. Also sent when the speaker's button changes the mode. | yes, every 30 s |
 | `0xC4` set sound mode | the 7 bytes from `0xD5` with the mode replaced, e.g. `AA 0C C4 00 07 01 02 00 1E 03 00 01 A6` (Music) | ack, then a `0xD5` | yes |
 | `0x43` custom EQ | `AA 0C 43 00 00 F9` | 9 bands of `[index][freqHi][freqLo][gain]`, 62 Hz to 16 kHz, gain 0-12 (6 = flat) | yes, once per connection |
@@ -38,7 +47,7 @@ the bytes before it, & 0xFF. The app code is `0C`. Replies start with `BB EC`.
 | `0xCE` power off | `AA 0C CE 00 00 84` | none; the speakers switch off | yes |
 | `0xD1`/`0xD2`/`0xD3` shutdown timer | `AA 0C D3 00 00 89` | `00 00` = off | no |
 | `0x61` input | `AA 0C 61 00 00 17` | `04 01`, meaning unknown | no |
-| `0xD8` features | `AA 0C D8 00 00 8E` | 29 bytes, not decoded | no |
+| `0xD8` features | `AA 0C D8 00 00 8E` | 26-29 byte capability bitmap (gates speaker-specific controls) | yes, once per connection |
 | `0xD7`, `0xF2`, `0xF7` | | no reply on the MR4.5 | no |
 
 ## Room tuning
