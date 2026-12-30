@@ -44,6 +44,8 @@ public sealed partial class VolumeWindow
         }
         BuildBandRows(eq);
 
+        // While our own change is on its way, keep showing it: a reading from halfway through
+        // must neither move the sliders back nor be taken as the user's Custom curve.
         var steps = eq.Steps;
         if (_eqTarget is not null)
         {
@@ -53,6 +55,7 @@ public sealed partial class VolumeWindow
         // The speaker has another curve than the reset one: nothing left to undo.
         if (steps.Any(s => s != 0)) _eqBeforeReset = null;
 
+        // Which choice the curve is, and the user's own curve to keep (see EqPresets.Resolve).
         var (choice, custom) = EqPresets.Resolve(_settings.EqChoice, _settings.CustomEq, eq);
         var customChanged = !ReferenceEquals(custom, _settings.CustomEq)
             && !(custom is not null && _settings.CustomEq is not null && custom.SequenceEqual(_settings.CustomEq));
@@ -75,6 +78,10 @@ public sealed partial class VolumeWindow
     private static string ChoiceAt(int index) =>
         index >= 0 && index < EqPresets.All.Count ? EqPresets.All[index].Name : EqPresets.CustomName;
 
+    /// <summary>
+    /// Shows a choice and curve without sending anything to the speaker. The bands can be moved
+    /// only for Your curve, so a preset can't overwrite it by accident.
+    /// </summary>
     private void ShowEq(string choice, int[] steps)
     {
         _updatingEq = true;
@@ -91,6 +98,7 @@ public sealed partial class VolumeWindow
                 _bandRows[i].Value.Text = StepsLabel(steps[i]);
             }
             UpdateEqResetButton();
+            // Short, with the curve's name on its own line.
             ToolTipService.SetToolTip(ModeCustom, Strings.ModeCustomTipCurve(Strings.EqChoiceDisplay(choice)));
         }
         finally
@@ -115,6 +123,7 @@ public sealed partial class VolumeWindow
         UpdateEqResetButton();
     }
 
+    /// <summary>A scale row, then one row per band the speaker reports: frequency, slider, steps.</summary>
     private void BuildBandRows(EdifierProtocol.EqCurve eq)
     {
         if (_bandRows.Count == eq.Bands.Count) return;
@@ -124,6 +133,7 @@ public sealed partial class VolumeWindow
         _bandRows.Clear();
         var caption = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
 
+        // Where flat is, and which way is a cut.
         EqBandsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var scale = new Grid();
         _eqCutLabel = new TextBlock { Text = Strings.EqCut(StepsLabel(-eq.Range)), Style = caption };
@@ -177,6 +187,7 @@ public sealed partial class VolumeWindow
 
     private static string FrequencyLabel(int hz) => hz >= 1000 ? $"{hz / 1000.0:0.#} kHz" : $"{hz} Hz";
 
+    // A real minus sign, as Windows' own number displays use.
     private static string StepsLabel(int steps) => steps switch { > 0 => $"+{steps}", < 0 => $"−{-steps}", _ => "0" };
 
     private void PresetBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -200,6 +211,10 @@ public sealed partial class VolumeWindow
         UpdateEqResetButton();
     }
 
+    /// <summary>
+    /// A preset, or "Custom" for the user's own curve: from the list, or from an MCP app. A
+    /// preset leaves the user's own curve saved.
+    /// </summary>
     internal bool SelectEqualizer(string choice)
     {
         if (_speaker.Equalizer is not { } eq) return false;
@@ -213,6 +228,7 @@ public sealed partial class VolumeWindow
         return true;
     }
 
+    /// <summary>A new curve for "Your curve", from an MCP app or a reset; null, or why not.</summary>
     internal string? SetCustomEqualizer(int[] steps)
     {
         if (_speaker.Equalizer is not { } eq) return "The speaker hasn't reported its equalizer yet.";
@@ -235,10 +251,11 @@ public sealed partial class VolumeWindow
         if (!_built || _updatingEq || _speaker.Equalizer is null || _settings.EqChoice != EqPresets.CustomName) return;
         var steps = _bandRows.Select(r => (int)Math.Round(r.Slider.Value)).ToArray();
         _settings.CustomEq = steps;
-        ScheduleSave();
+        ScheduleSave(); // a drag raises this for every step: write the file once it stops
         ApplyEq(EqPresets.CustomName, steps);
     }
 
+    /// <summary>Sends a curve, shows it until the speaker reports it, and switches to Custom mode.</summary>
     private void ApplyEq(string choice, int[] steps)
     {
         _eqBeforeReset = null; // every change to the equalizer comes through here

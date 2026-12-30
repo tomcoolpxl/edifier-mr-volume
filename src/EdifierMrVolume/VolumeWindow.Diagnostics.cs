@@ -22,6 +22,7 @@ public sealed partial class VolumeWindow
             _ => Strings.DiagReleased,
         };
         DiagExpander.Description = DiagStatus.Text;
+        // Mention the name the speaker reports only when it says something the model doesn't.
         DiagSpeaker.Text = d.DeviceName is { } name && d.Model is { } model
                            && !name.Contains(model, StringComparison.OrdinalIgnoreCase)
             ? Strings.DiagReports(displayModel, name)

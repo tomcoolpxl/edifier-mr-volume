@@ -9,6 +9,8 @@
         <Grid.Resources>
             <x:Double x:Key="SettingsCardWrapThreshold">280</x:Double>
             <x:Double x:Key="SettingsCardWrapNoIconThreshold">220</x:Double>
+            <!-- Settings rows are laid out like Windows 11 Settings cards: a noun label, a line
+                 saying what it does, and the switch on the right. -->
             <Style x:Key="DiagLabel" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             </Style>
@@ -16,10 +18,12 @@
                 <Setter Property="IsTextSelectionEnabled" Value="True" />
                 <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
+            <!-- The numbers and notes under the acoustic tuning words, in small print. -->
             <Style x:Key="SmallPrint" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
+            <!-- Icon buttons: about 32 x 32 (Microsoft's targeting guidance). -->
             <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
                 <Setter Property="Padding" Value="9" />
                 <Setter Property="Background" Value="Transparent" />
@@ -42,6 +46,7 @@
             </Grid.RowDefinitions>
 
             <Grid ColumnSpacing="8">
+                <!-- The status sits under the model name, so large text can't push the buttons out. -->
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -60,6 +65,7 @@
                         TextWrapping="Wrap"
                         Visibility="Collapsed" />
                 </StackPanel>
+                <!-- No confirmation. The speakers come back on only with their own power button. -->
                 <Button
                     x:Name="PowerButton"
                     Grid.Column="1"
@@ -85,6 +91,7 @@
                 </Button>
             </Grid>
 
+            <!-- Once, on first start: Windows may hide new notification-area icons. -->
             <InfoBar
                 x:Name="FirstRunBar"
                 Grid.Row="1"
@@ -99,6 +106,7 @@
                 </InfoBar.ActionButton>
             </InfoBar>
 
+            <!-- Why it isn't connected, when it isn't, with what to do about it. -->
             <InfoBar
                 x:Name="ConnectionBar"
                 Grid.Row="2"
@@ -106,6 +114,12 @@
                 IsOpen="False"
                 IsClosable="False" />
 
+            <!-- Sound mode above the volume. Segmented is the Toolkit's control for "a view or setting"
+                 with 2-5 choices; shown once the speaker has reported its mode. No visible label,
+                 since a label beside it looked like a fourth choice; Narrator reads "Sound mode".
+                 One grid for both rows, so the choices start where the slider starts: the mode's
+                 light sits in the column of the speaker icon, the choices span the slider and the
+                 number. -->
             <Grid Grid.Row="3" ColumnSpacing="8" Padding="0,0,8,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -116,6 +130,11 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
+                <!-- The light the speaker shows for the mode: red, green or white,
+                     as a glowing LED. The speaker icon's size, centred above it; its colours
+                     are set in ShowModeLight. A click picks the next mode, so it
+                     is a Button, as Microsoft asks for an action: Enter and Space work too. Same
+                     size and look as the mute button below it. -->
                 <Button
                     x:Name="ModeLedButton"
                     Margin="0,0,0,8"
@@ -129,6 +148,7 @@
                     Click="ModeLedButton_Click">
                     <Grid x:Name="ModeLed" Width="18" Height="18">
                         <Ellipse x:Name="LedGlow" />
+                        <!-- The edge shows only for the white light, which a light background would hide. -->
                         <Ellipse
                             x:Name="LedCore"
                             Width="8"
@@ -162,6 +182,7 @@
                         ToolTipService.ToolTip="Equalizer curve in Settings" />
                 </controls:Segmented>
 
+                <!-- A toggle, so Narrator says whether it is on. -->
                 <ToggleButton
                     x:Name="MuteButton"
                     Grid.Row="1"
@@ -221,6 +242,9 @@
                         VerticalAlignment="Center" />
                 </StackPanel>
 
+                <!-- Laid out as Microsoft's app-settings guidelines say: SettingsCard and SettingsExpander
+                     from the Windows Community Toolkit, BodyStrong section headers, About at the end.
+                     https://learn.microsoft.com/windows/apps/design/app-settings/guidelines-for-app-settings -->
                 <StackPanel Spacing="4">
                     <TextBlock x:Name="SectionPanelText" Margin="4,4,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Panel" />
                     <controls:SettingsCard
@@ -249,6 +273,7 @@
                             Toggled="ShowOnKnobSwitch_Toggled" />
                         <controls:SettingsExpander.Items>
                             <controls:SettingsCard x:Name="HideAfterCard" Header="Close after" ContentAlignment="Vertical">
+                                <!-- One group, one Tab stop, named for Narrator. -->
                                 <RadioButtons
                                     x:Name="HideAfterChoice"
                                     MaxColumns="4"
@@ -273,6 +298,7 @@
                             AutomationProperties.Name="Volume limit"
                             Toggled="LimitSwitch_Toggled" />
                         <controls:SettingsExpander.Items>
+                            <!-- A slider over the whole volume range, so it's clear what 24 is out of. -->
                             <controls:SettingsCard
                                 x:Name="LimitCard"
                                 Header="Highest level"
@@ -364,6 +390,9 @@
                     </controls:SettingsExpander>
 
                     <TextBlock x:Name="SectionSoundText" Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Sound" />
+                    <!-- A ComboBox for 4+ choices (winui-design control map). The band sliders are
+                         horizontal because this page scrolls vertically (Microsoft's slider guidance:
+                         don't orient a slider along the page's panning direction). -->
                     <controls:SettingsExpander
                         x:Name="EqExpander"
                         Header="Equalizer"
@@ -386,6 +415,9 @@
                                 IsEnabled="False">
                                 <StackPanel Spacing="8" HorizontalAlignment="Stretch">
                                     <Grid x:Name="EqBandsGrid" ColumnSpacing="8" HorizontalAlignment="Stretch">
+                                        <!-- Lightweight styling: no accent fill from the left end, which
+                                             made a cut look like a boost; the thumb and the ticks show
+                                             the step. -->
                                         <Grid.Resources>
                                             <ResourceDictionary>
                                                 <ResourceDictionary.ThemeDictionaries>
@@ -707,6 +739,8 @@
                             AutomationProperties.Name="Turn off when the PC sleeps"
                             Toggled="SleepOffSwitch_Toggled" />
                     </controls:SettingsCard>
+                    <!-- The speaker's own setting (0xB1/0xB2), shown as the speaker reports it; the knob
+                         (volume 0, double-press) changes the same setting. -->
                     <controls:SettingsCard
                         x:Name="PowerSavingCard"
                         Header="Power saving"
@@ -721,6 +755,7 @@
                     </controls:SettingsCard>
 
                     <TextBlock x:Name="SectionConnectionText" Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Connection" />
+                    <!-- Also in the notification-area menu; here for keyboard and Narrator users. -->
                     <controls:SettingsCard
                         x:Name="ConnectCard"
                         Header="Connect to speaker"
@@ -744,6 +779,7 @@
                             AutomationProperties.Name="Start with Windows"
                             Toggled="AutostartSwitch_Toggled" />
                     </controls:SettingsCard>
+                    <!-- MCP: AI assistants control the speakers through this exe, started with the mcp switch (Program.cs). -->
                     <controls:SettingsExpander x:Name="McpExpander" Header="AI assistants (MCP)">
                         <controls:SettingsExpander.HeaderIcon>
                             <FontIcon Glyph="&#xE99A;" />
@@ -819,8 +855,10 @@
                         </controls:SettingsExpander.Items>
                     </controls:SettingsExpander>
 
+                    <!-- About: the only place the app icon appears inside the app (set in code). -->
                     <TextBlock x:Name="SectionAboutText" Margin="4,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="About" />
                     <controls:SettingsExpander x:Name="AboutExpander" Header="Edifier MR Volume">
+                        <!-- The app icon larger than the Toolkit's 20 px for setting icons. -->
                         <controls:SettingsExpander.Resources>
                             <x:Double x:Key="SettingsCardHeaderIconMaxSize">32</x:Double>
                         </controls:SettingsExpander.Resources>
@@ -847,6 +885,7 @@
                                 x:Name="AboutUnofficialCard"
                                 Header="Unofficial"
                                 Description="Not affiliated with Edifier. MIT License." />
+                            <!-- Also in the notification-area menu; here for keyboard users. -->
                             <controls:SettingsCard x:Name="AboutExitCard" Header="Exit">
                                 <Button x:Name="ExitButton" Content="Exit" Click="ExitButton_Click" />
                             </controls:SettingsCard>
