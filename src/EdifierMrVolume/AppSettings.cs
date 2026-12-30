@@ -50,6 +50,9 @@ internal sealed class AppSettings
     /// </summary>
     public int[]? CustomEq { get; set; }
 
+    /// <summary>UI language: "auto" (follow Windows), "zh-CN", or "en-US".</summary>
+    public string Language { get; set; } = Strings.LangAuto;
+
     /// <summary>The limit to pass to the connection, or null when off. Not saved.</summary>
     [JsonIgnore]
     public int? EffectiveVolumeLimit => VolumeLimitEnabled ? VolumeLimit : null;
@@ -65,6 +68,7 @@ internal sealed class AppSettings
                 loaded.VolumeLimit = Math.Clamp(loaded.VolumeLimit, 1, 30);
                 loaded.StartVolume = Math.Clamp(loaded.StartVolume, 0, 30);
                 if (!Hotkeys.ModifierChoices.Contains(loaded.HotkeyModifiers)) loaded.HotkeyModifiers = Hotkeys.ModifierChoices[0];
+                if (!Strings.LanguageCodes.Contains(loaded.Language)) loaded.Language = Strings.LangAuto;
                 return loaded;
             }
         }

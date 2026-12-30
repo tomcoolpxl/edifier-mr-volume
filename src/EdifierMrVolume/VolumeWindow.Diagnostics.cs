@@ -15,23 +15,23 @@ public sealed partial class VolumeWindow
         DiagStatus.Text = d.State switch
         {
             SpeakerState.Connected when d.ConnectedSince is { } since =>
-                $"Connected since {since.ToString("T", CultureInfo.CurrentCulture)}",
-            SpeakerState.Connected => "Connected",
-            SpeakerState.Connecting => "Connecting",
-            SpeakerState.Searching => "Looking for the speaker",
-            _ => "Released",
+                Strings.DiagConnectedSince(since.ToString("T", CultureInfo.CurrentCulture)),
+            SpeakerState.Connected => Strings.DiagConnected,
+            SpeakerState.Connecting => Strings.DiagConnecting,
+            SpeakerState.Searching => Strings.DiagSearching,
+            _ => Strings.DiagReleased,
         };
         DiagExpander.Description = DiagStatus.Text;
-        // Mention the name the speaker reports only when it says something the model doesn't.
         DiagSpeaker.Text = d.DeviceName is { } name && d.Model is { } model
                            && !name.Contains(model, StringComparison.OrdinalIgnoreCase)
-            ? $"{displayModel} (reports \"{name}\")"
+            ? Strings.DiagReports(displayModel, name)
             : displayModel;
         DiagFirmware.Text = d.Firmware ?? "–";
         DiagAddress.Text = d.Address ?? "–";
+        DiagDecoding.Text = Strings.AudioDecodingDisplay(_speaker.State == SpeakerState.Connected ? _speaker.AudioDecoding : null);
         DiagReconnects.Text = d.Reconnects.ToString();
-        DiagError.Text = d.LastError ?? "None";
-        AboutExpander.Description = $"Version {appVersion}";
+        DiagError.Text = d.LastError ?? Strings.DiagNone;
+        AboutExpander.Description = Strings.AboutVersion(appVersion);
     }
 
     private string? _aboutIcon;

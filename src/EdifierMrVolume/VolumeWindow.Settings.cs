@@ -1,34 +1,260 @@
 using EdifierMrVolume.Core;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
 namespace EdifierMrVolume;
 
-/// <summary>The settings view: panel, volume, power and connection settings.</summary>
+/// <summary>The settings view: language, panel, volume, power and connection settings.</summary>
 public sealed partial class VolumeWindow
 {
     private void SettingsButton_Click(object sender, RoutedEventArgs e) => ShowSettingsView();
 
     private void BackButton_Click(object sender, RoutedEventArgs e) => ShowMainView();
 
+    private void PopulateLocalizedCombos()
+    {
+        var prevLoading = _loadingSettings;
+        var prevEq = _updatingEq;
+        var prevRoom = _updatingRoom;
+        var prevDevice = _updatingDevice;
+        _loadingSettings = true;
+        _updatingEq = true;
+        _updatingRoom = true;
+        _updatingDevice = true;
+        try
+        {
+            LanguageBox.Items.Clear();
+            foreach (var code in Strings.LanguageCodes)
+                LanguageBox.Items.Add(Strings.LanguageChoiceLabel(code));
+            LanguageBox.SelectedIndex = Math.Max(0, Array.IndexOf(Strings.LanguageCodes, _settings.Language));
+
+            var eqIdx = PresetBox.SelectedIndex;
+            PresetBox.Items.Clear();
+            foreach (var preset in EqPresets.All)
+                PresetBox.Items.Add(Strings.EqChoiceDisplay(preset.Name));
+            PresetBox.Items.Add(Strings.EqChoiceDisplay(EqPresets.CustomName));
+            if (eqIdx >= 0 && eqIdx < PresetBox.Items.Count) PresetBox.SelectedIndex = eqIdx;
+
+            var bassIdx = BassBox.SelectedIndex;
+            BassBox.Items.Clear();
+            foreach (var choice in RoomPresets.Bass)
+                BassBox.Items.Add(Strings.BassPresetDisplay(choice.Name));
+            if (bassIdx >= 0 && bassIdx < BassBox.Items.Count) BassBox.SelectedIndex = bassIdx;
+
+            var chIdx = ChannelBox.SelectedIndex;
+            ChannelBox.Items.Clear();
+            ChannelBox.Items.Add(Strings.ChannelRightMain);
+            ChannelBox.Items.Add(Strings.ChannelLeftMain);
+            if (chIdx >= 0 && chIdx < ChannelBox.Items.Count) ChannelBox.SelectedIndex = chIdx;
+
+            var ldacIdx = LdacBox.SelectedIndex;
+            LdacBox.Items.Clear();
+            LdacBox.Items.Add(Strings.LdacOff);
+            LdacBox.Items.Add(Strings.Ldac48k);
+            LdacBox.Items.Add(Strings.Ldac96k);
+            if (ldacIdx >= 0 && ldacIdx < LdacBox.Items.Count) LdacBox.SelectedIndex = ldacIdx;
+        }
+        finally
+        {
+            _loadingSettings = prevLoading;
+            _updatingEq = prevEq;
+            _updatingRoom = prevRoom;
+            _updatingDevice = prevDevice;
+        }
+    }
+
+    /// <summary>Updates all static and dynamic UI text to the currently selected language.</summary>
+    internal void ApplyLanguage()
+    {
+        Title = Strings.WindowTitle;
+
+        // Main panel
+        ToolTipService.SetToolTip(PowerButton, Strings.TrayPowerOff);
+        AutomationProperties.SetName(PowerButton, Strings.TrayPowerOff);
+        ToolTipService.SetToolTip(SettingsButton, Strings.SettingsAndDiagnostics);
+        AutomationProperties.SetName(SettingsButton, Strings.SettingsAndDiagnostics);
+
+        FirstRunBar.Title = Strings.FirstRunTitle;
+        FirstRunBar.Message = FirstRunMessage();
+        TaskbarSettingsButton.Content = Strings.FirstRunAction;
+
+        AutomationProperties.SetName(ModeBar, Strings.SoundMode);
+        ModeMonitor.Content = Strings.ModeMonitor;
+        ToolTipService.SetToolTip(ModeMonitor, Strings.ModeMonitorTip);
+        ModeMusic.Content = Strings.ModeMusic;
+        ToolTipService.SetToolTip(ModeMusic, Strings.ModeMusicTip);
+        ModeCustom.Content = Strings.ModeCustom;
+        ToolTipService.SetToolTip(ModeCustom, Strings.ModeCustomTip);
+
+        ToolTipService.SetToolTip(MuteButton, Strings.Mute);
+        AutomationProperties.SetName(MuteButton, Strings.Mute);
+        AutomationProperties.SetName(VolumeSlider, Strings.SpeakerVolume);
+
+        // Settings header & sections
+        ToolTipService.SetToolTip(BackButton, Strings.Back);
+        AutomationProperties.SetName(BackButton, Strings.BackToVolume);
+        SettingsTitleText.Text = Strings.SettingsTitle;
+
+        SectionPanelText.Text = Strings.SectionPanel;
+        SectionVolumeText.Text = Strings.SectionVolume;
+        SectionSoundText.Text = Strings.SectionSound;
+        SectionSpeakerText.Text = Strings.SectionSpeaker;
+        SectionPowerText.Text = Strings.SectionPower;
+        SectionConnectionText.Text = Strings.SectionConnection;
+        SectionAboutText.Text = Strings.SectionAbout;
+
+        // Panel & Language
+        LanguageCard.Header = Strings.LanguageHeader;
+        LanguageCard.Description = Strings.LanguageDesc;
+        AutomationProperties.SetName(LanguageBox, Strings.LanguageHeader);
+
+        AutoOpenExpander.Header = Strings.AutoOpenHeader;
+        AutoOpenExpander.Description = Strings.AutoOpenDesc;
+        AutomationProperties.SetName(ShowOnKnobSwitch, Strings.AutoOpenHeader);
+        HideAfterCard.Header = Strings.CloseAfterHeader;
+        AutomationProperties.SetName(HideAfterChoice, Strings.CloseAfterHeader);
+        HideAfter1.Content = Strings.SecondsShort(1);
+        AutomationProperties.SetName(HideAfter1, Strings.SecondsAccessible(1));
+        HideAfter2.Content = Strings.SecondsShort(2);
+        AutomationProperties.SetName(HideAfter2, Strings.SecondsAccessible(2));
+        HideAfter3.Content = Strings.SecondsShort(3);
+        AutomationProperties.SetName(HideAfter3, Strings.SecondsAccessible(3));
+        HideAfter5.Content = Strings.SecondsShort(5);
+        AutomationProperties.SetName(HideAfter5, Strings.SecondsAccessible(5));
+
+        // Volume
+        LimitExpander.Header = Strings.VolumeLimitHeader;
+        AutomationProperties.SetName(LimitSwitch, Strings.VolumeLimitHeader);
+        LimitCard.Header = Strings.HighestLevelHeader;
+        AutomationProperties.SetName(LimitSlider, Strings.HighestLevelHeader);
+        LimitValue.Text = Strings.LevelOfMax(_settings.VolumeLimit, VolumeMax);
+
+        StartExpander.Header = Strings.StartVolumeHeader;
+        AutomationProperties.SetName(StartSwitch, Strings.StartVolumeHeader);
+        StartCard.Header = Strings.LevelHeader;
+        AutomationProperties.SetName(StartSlider, Strings.LevelHeader);
+        StartValue.Text = Strings.LevelOfMax(_settings.StartVolume, VolumeMax);
+
+        HotkeysExpander.Header = Strings.HotkeysHeader;
+        AutomationProperties.SetName(HotkeysSwitch, Strings.HotkeysHeader);
+        HotkeyKeysCard.Header = Strings.HoldKeysHeader;
+        AutomationProperties.SetName(HotkeyKeysBox, Strings.HoldKeysHeader);
+
+        // Equalizer
+        EqExpander.Header = Strings.EqHeader;
+        AutomationProperties.SetName(PresetBox, Strings.EqHeader);
+        EqBandsCard.Header = Strings.EqBandsHeader;
+        EqResetButton.Content = Strings.EqReset;
+        RefreshEqScaleLabels();
+
+        // Acoustic Tuning (Room)
+        RoomExpander.Header = Strings.RoomHeader;
+        BassCard.Header = Strings.BassPresetHeader;
+        BassBox.PlaceholderText = Strings.BassPresetPlaceholder;
+        AutomationProperties.SetName(BassBox, Strings.BassPresetHeader);
+        LowCutCard.Header = Strings.LowCutHeader;
+        LowCutCard.Description = Strings.LowCutDesc;
+        LowCutResetText.Text = Strings.LowCutReset;
+        ToolTipService.SetToolTip(LowCutResetButton, Strings.LowCutResetTip);
+        WallCard.Header = Strings.SpaceHeader;
+        WallCard.Description = Strings.SpaceDesc;
+        AutomationProperties.SetName(WallSlider, Strings.SpaceHeader);
+        WallLeftText.Text = Strings.SpaceLeft;
+        WallRightText.Text = Strings.SpaceRight;
+        DeskCard.Header = Strings.DeskHeader;
+        DeskCard.Description = Strings.DeskDesc;
+        AutomationProperties.SetName(DeskSwitch, Strings.DeskHeader);
+
+        // Speaker detail settings
+        ChannelCard.Header = Strings.ChannelHeader;
+        AutomationProperties.SetName(ChannelBox, Strings.ChannelHeader);
+        LdacCard.Header = Strings.LdacHeader;
+        AutomationProperties.SetName(LdacBox, Strings.LdacHeader);
+        PromptToneCard.Header = Strings.PromptToneHeader;
+        AutomationProperties.SetName(PromptToneSwitch, Strings.PromptToneHeader);
+        RenameCard.Header = Strings.RenameHeader;
+        RenameBox.PlaceholderText = Strings.RenamePlaceholder;
+        RenameButton.Content = Strings.RenameSave;
+        AutomationProperties.SetName(RenameBox, Strings.RenameHeader);
+
+        // Power & Connection
+        SleepOffCard.Header = Strings.SleepOffHeader;
+        SleepOffCard.Description = Strings.SleepOffDesc;
+        AutomationProperties.SetName(SleepOffSwitch, Strings.SleepOffHeader);
+        PowerSavingCard.Header = Strings.PowerSavingHeader;
+        AutomationProperties.SetName(PowerSavingSwitch, Strings.PowerSavingHeader);
+
+        ConnectCard.Header = Strings.ConnectHeader;
+        ConnectCard.Description = Strings.ConnectDesc;
+        AutomationProperties.SetName(ConnectSwitch, Strings.ConnectHeader);
+        AutostartCard.Header = Strings.AutostartHeader;
+        AutomationProperties.SetName(AutostartSwitch, Strings.AutostartHeader);
+
+        McpExpander.Header = Strings.McpHeader;
+        AutomationProperties.SetName(McpSwitch, Strings.McpHeader);
+        McpCommandCard.Header = Strings.McpCmdHeader;
+        McpCopyButton.Content = Strings.Copy;
+        AutomationProperties.SetName(McpCopyButton, Strings.Copy);
+
+        // Diagnostics & About
+        DiagExpander.Header = Strings.DiagHeader;
+        DiagStatusLabel.Text = Strings.DiagStatusLabel;
+        DiagSpeakerLabel.Text = Strings.DiagSpeakerLabel;
+        DiagFirmwareLabel.Text = Strings.DiagFirmwareLabel;
+        DiagAddressLabel.Text = Strings.DiagAddressLabel;
+        DiagDecodingLabel.Text = Strings.DiagDecodingLabel;
+        DiagReconnectsLabel.Text = Strings.DiagReconnectsLabel;
+        DiagErrorLabel.Text = Strings.DiagErrorLabel;
+        ReconnectButton.Content = Strings.BtnReconnect;
+        OpenLogButton.Content = Strings.DiagOpenLog;
+
+        AboutGitHubCard.Header = Strings.AboutGitHub;
+        AboutReportCard.Header = Strings.AboutReport;
+        AboutUnofficialCard.Header = Strings.AboutUnofficialHeader;
+        AboutUnofficialCard.Description = Strings.AboutUnofficialDesc;
+        AboutExitCard.Header = Strings.AboutExit;
+        ExitButton.Content = Strings.TrayExit;
+
+        // Re-populate localized combos & dynamic descriptions
+        PopulateLocalizedCombos();
+        SetHideAfterEnabled(_settings.ShowOnKnobTurn);
+        SetLimitEnabled(_settings.VolumeLimitEnabled);
+        SetStartEnabled(_settings.StartVolumeEnabled);
+        SetHotkeysEnabled(_settings.HotkeysEnabled);
+        SetMcpEnabled(_settings.McpEnabled);
+
+        // Force dynamic bars/tooltips to re-render in new language
+        _bar = null;
+        _modeLight = int.MinValue;
+        ShowModeLight(_shownMode);
+        UpdateEqualizer(_speaker.State == SpeakerState.Connected ? _speaker.Equalizer : null);
+        UpdateRoom(_speaker.State == SpeakerState.Connected ? _speaker.SoundMode : null);
+        UpdateDeviceSettings(_speaker.State == SpeakerState.Connected);
+        UpdatePowerSaving(_speaker.State == SpeakerState.Connected ? _speaker.PowerSaving : null);
+        if (AppWindow.IsVisible) Place();
+    }
+
     private void LoadSettingsIntoControls()
     {
         _loadingSettings = true;
         try
         {
+            LanguageBox.SelectedIndex = Math.Max(0, Array.IndexOf(Strings.LanguageCodes, _settings.Language));
+
             ShowOnKnobSwitch.IsOn = _settings.ShowOnKnobTurn;
             HideAfterChoice.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.HideChoices, _settings.HideAfterSeconds));
             SetHideAfterEnabled(_settings.ShowOnKnobTurn);
 
             LimitSwitch.IsOn = _settings.VolumeLimitEnabled;
             LimitSlider.Value = _settings.VolumeLimit;
-            LimitValue.Text = $"{_settings.VolumeLimit} of {VolumeMax}";
+            LimitValue.Text = Strings.LevelOfMax(_settings.VolumeLimit, VolumeMax);
             SetLimitEnabled(_settings.VolumeLimitEnabled);
 
             StartSwitch.IsOn = _settings.StartVolumeEnabled;
             StartSlider.Value = _settings.StartVolume;
-            StartValue.Text = $"{_settings.StartVolume} of {VolumeMax}";
+            StartValue.Text = Strings.LevelOfMax(_settings.StartVolume, VolumeMax);
             SetStartEnabled(_settings.StartVolumeEnabled);
 
             HotkeysSwitch.IsOn = _settings.HotkeysEnabled;
@@ -45,6 +271,18 @@ public sealed partial class VolumeWindow
         {
             _loadingSettings = false;
         }
+    }
+
+    private void LanguageBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var index = LanguageBox.SelectedIndex;
+        if (_loadingSettings || index < 0 || index >= Strings.LanguageCodes.Length) return;
+        var code = Strings.LanguageCodes[index];
+        if (code == _settings.Language) return;
+        _settings.Language = code;
+        Strings.SetLanguage(code);
+        ApplyLanguage();
+        SaveSettings($"language = {code}");
     }
 
     private void SaveSettings(string what)
@@ -86,37 +324,35 @@ public sealed partial class VolumeWindow
         SaveSettings($"auto-open panel = {_settings.ShowOnKnobTurn}");
     }
 
-    // Disabled cards say why, as Microsoft's settings guidelines ask.
     private void SetHideAfterEnabled(bool enabled)
     {
         HideAfterCard.IsEnabled = enabled;
-        HideAfterCard.Description = enabled ? null! : "Turn on Auto-open panel to choose.";
+        HideAfterCard.Description = enabled ? null! : Strings.CloseAfterDisabled;
     }
 
-    /// <summary>The descriptions name the level while the switch is on.</summary>
     private void SetLimitEnabled(bool enabled)
     {
         LimitCard.IsEnabled = enabled;
-        LimitCard.Description = enabled ? null! : "Turn on Volume limit to choose.";
+        LimitCard.Description = enabled ? null! : Strings.HighestLevelDisabled;
         LimitExpander.Description = enabled
-            ? $"Up to {_settings.VolumeLimit} of {VolumeMax}. The speaker knob is not limited."
-            : "The speaker knob is not limited.";
+            ? Strings.VolumeLimitDescOn(_settings.VolumeLimit, VolumeMax)
+            : Strings.VolumeLimitDescOff;
     }
 
     private void SetStartEnabled(bool enabled)
     {
         StartCard.IsEnabled = enabled;
-        StartCard.Description = enabled ? null! : "Turn on Start volume to choose.";
+        StartCard.Description = enabled ? null! : Strings.LevelDisabled;
         StartExpander.Description = enabled
-            ? $"Sets {_settings.StartVolume} of {VolumeMax} when the app first connects after it starts."
-            : "Sets a level when the app first connects after it starts.";
+            ? Strings.StartVolumeDescOn(_settings.StartVolume, VolumeMax)
+            : Strings.StartVolumeDescOff;
     }
 
     private void HideAfter_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var index = HideAfterChoice.SelectedIndex;
         if (_loadingSettings || index < 0 || index >= AppSettings.HideChoices.Length
-            || AppSettings.HideChoices[index] == _settings.HideAfterSeconds) return; // also raised when the expander first opens
+            || AppSettings.HideChoices[index] == _settings.HideAfterSeconds) return;
         _settings.HideAfterSeconds = AppSettings.HideChoices[index];
         SaveSettings($"auto-opened panel closes after {_settings.HideAfterSeconds} s");
     }
@@ -129,16 +365,13 @@ public sealed partial class VolumeWindow
         SaveSettings($"volume limit {(_settings.VolumeLimitEnabled ? $"on, {_settings.VolumeLimit}" : "off")}");
     }
 
-    /// <summary>The speaker's top level (30 on the MR4.5), or 30 before it has said.</summary>
     private int VolumeMax => _speaker.Volume?.Max ?? EdifierProtocol.DefaultMaxVolume;
 
     private void LimitSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
-        // Also raised while the panel is being built (Minimum 1 moves the value off 0), before
-        // the label below exists: that crashed the app when the panel first opened.
         if (LimitValue is null) return;
         var level = (int)Math.Clamp(Math.Round(e.NewValue), 1, 30);
-        LimitValue.Text = $"{level} of {VolumeMax}";
+        LimitValue.Text = Strings.LevelOfMax(level, VolumeMax);
         if (_loadingSettings || level == _settings.VolumeLimit) return;
         _settings.VolumeLimit = level;
         SetLimitEnabled(_settings.VolumeLimitEnabled);
@@ -155,16 +388,15 @@ public sealed partial class VolumeWindow
 
     private void StartSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
-        if (StartValue is null) return; // still being built (see LimitSlider_ValueChanged)
+        if (StartValue is null) return;
         var level = (int)Math.Clamp(Math.Round(e.NewValue), 0, 30);
-        StartValue.Text = $"{level} of {VolumeMax}";
+        StartValue.Text = Strings.LevelOfMax(level, VolumeMax);
         if (_loadingSettings || level == _settings.StartVolume) return;
         _settings.StartVolume = level;
         SetStartEnabled(_settings.StartVolumeEnabled);
         SaveSettings($"start volume {_settings.StartVolume}");
     }
 
-    /// <summary>Which shortcuts another app holds, from the app; null when none.</summary>
     private string? _hotkeysTaken;
 
     internal void ShowHotkeysTaken(string? taken)
@@ -173,17 +405,16 @@ public sealed partial class VolumeWindow
         SetHotkeysEnabled(_settings.HotkeysEnabled);
     }
 
-    /// <summary>The description names the keys, or the ones another app already uses.</summary>
     private void SetHotkeysEnabled(bool enabled)
     {
         HotkeyKeysCard.IsEnabled = enabled;
-        HotkeyKeysCard.Description = enabled ? null! : "Turn on Keyboard shortcuts to choose.";
+        HotkeyKeysCard.Description = enabled ? null! : Strings.HoldKeysDisabled;
         var keys = _settings.HotkeyModifiers;
         HotkeysExpander.Description = !enabled
-            ? "Change the volume from any app."
+            ? Strings.HotkeysDescOff
             : _hotkeysTaken is { } taken
-                ? $"Another app uses {taken}. Choose other keys."
-                : $"{keys} + Up or Down for volume, {keys} + M to mute.";
+                ? Strings.HotkeysDescTaken(taken)
+                : Strings.HotkeysDescOn(keys);
     }
 
     private void HotkeysSwitch_Toggled(object sender, RoutedEventArgs e)
@@ -200,7 +431,7 @@ public sealed partial class VolumeWindow
         if (_loadingSettings || index < 0 || index >= Hotkeys.ModifierChoices.Length
             || Hotkeys.ModifierChoices[index] == _settings.HotkeyModifiers) return;
         _settings.HotkeyModifiers = Hotkeys.ModifierChoices[index];
-        _hotkeysTaken = null; // until the new keys are registered
+        _hotkeysTaken = null;
         SetHotkeysEnabled(_settings.HotkeysEnabled);
         SaveSettings($"keyboard shortcuts {_settings.HotkeyModifiers}");
     }
@@ -212,14 +443,135 @@ public sealed partial class VolumeWindow
         SaveSettings($"turn off when the PC sleeps = {_settings.PowerOffOnSleep}");
     }
 
-    private const string PowerSavingDescription = "Standby after 15 minutes without sound.";
     private bool _updatingPowerSaving;
+    private bool _updatingDevice;
+    private string? _lastSyncedDeviceName;
 
-    /// <summary>Shows the speaker's power saving setting; disabled (and says why) until it is known.</summary>
+    private void UpdateDeviceSettings(bool connected)
+    {
+        var caps = connected ? _speaker.Capabilities : null;
+
+        // Audio channel (0xBB/0xBC, Group 4: 1=RightMain, 2=LeftMain)
+        var ch = connected ? _speaker.AudioChannel : null;
+        var chSupported = connected && (caps?.SupportsAudioChannel ?? true) && ch is { Group: 4, Channel: 1 or 2 };
+        ChannelCard.IsEnabled = chSupported;
+        ChannelCard.Description = !connected ? Strings.NotConnectedYet
+            : chSupported ? Strings.ChannelDesc
+            : caps is not null ? Strings.NotSupportedByModel
+            : Strings.NotConnectedYet;
+
+        // HD Audio Codec / LDAC (0x91/0x92: 0=Off, 1=48kHz, 2=96kHz)
+        var ldac = connected ? _speaker.HdAudioCodec : null;
+        var ldacSupported = connected && (caps?.SupportsHdAudioCodec ?? true) && ldac is not null && ldac.Mode <= 2;
+        LdacCard.IsEnabled = ldacSupported;
+        LdacCard.Description = !connected ? Strings.NotConnectedYet
+            : ldacSupported ? Strings.LdacDesc
+            : caps is not null ? Strings.NotSupportedByModel
+            : Strings.NotConnectedYet;
+
+        // Prompt tone (0x86/0x87)
+        var tone = connected ? _speaker.PromptTone : null;
+        var toneSupported = connected && (caps?.SupportsPromptTone ?? true) && tone is not null;
+        PromptToneCard.IsEnabled = toneSupported;
+        PromptToneCard.Description = !connected ? Strings.NotConnectedYet
+            : toneSupported ? Strings.PromptToneDesc
+            : caps is not null ? Strings.NotSupportedByModel
+            : Strings.NotConnectedYet;
+
+        // Bluetooth name rename (0xC9/0xCA)
+        var nameSupported = connected && (caps?.SupportsBtNameSet ?? true) && _speaker.DeviceName is not null;
+        RenameCard.IsEnabled = nameSupported;
+        if (!connected)
+        {
+            RenameCard.Description = Strings.NotConnectedYet;
+            _lastSyncedDeviceName = null;
+        }
+        else if (caps is { SupportsBtNameSet: false })
+        {
+            RenameCard.Description = Strings.NotSupportedByModel;
+        }
+        else if (!Equals(RenameCard.Description, Strings.RenameSaved) && !Equals(RenameCard.Description, Strings.RenameTooLong))
+        {
+            RenameCard.Description = Strings.RenameDesc;
+        }
+
+        _updatingDevice = true;
+        try
+        {
+            if (chSupported && ch is not null)
+            {
+                var idx = ch.Channel == 2 ? 1 : 0;
+                if (ChannelBox.SelectedIndex != idx) ChannelBox.SelectedIndex = idx;
+            }
+            if (ldacSupported && ldac is not null)
+            {
+                var idx = (int)ldac.Mode;
+                if (LdacBox.SelectedIndex != idx) LdacBox.SelectedIndex = idx;
+            }
+            if (toneSupported && tone is not null)
+            {
+                if (PromptToneSwitch.IsOn != tone.Enabled) PromptToneSwitch.IsOn = tone.Enabled;
+            }
+            if (nameSupported && _speaker.DeviceName is { } devName && devName != _lastSyncedDeviceName)
+            {
+                _lastSyncedDeviceName = devName;
+                if (RenameBox.FocusState == FocusState.Unfocused) RenameBox.Text = devName;
+            }
+        }
+        finally
+        {
+            _updatingDevice = false;
+        }
+    }
+
+    private void ChannelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingDevice || ChannelBox.SelectedIndex < 0) return;
+        byte channel = ChannelBox.SelectedIndex == 1 ? (byte)2 : (byte)1;
+        if (_speaker.RequestAudioChannel(channel))
+            Log.Write($"Audio channel -> {(channel == 2 ? "Left main" : "Right main")}");
+    }
+
+    private void LdacBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingDevice || LdacBox.SelectedIndex < 0 || LdacBox.SelectedIndex > 2) return;
+        var mode = (byte)LdacBox.SelectedIndex;
+        if (_speaker.RequestHdAudioCodec(mode))
+            Log.Write($"HD audio codec (LDAC) -> {mode}");
+    }
+
+    private void PromptToneSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_updatingDevice) return;
+        if (_speaker.RequestPromptTone(PromptToneSwitch.IsOn))
+            Log.Write($"Prompt tone -> {(PromptToneSwitch.IsOn ? "on" : "off")}");
+    }
+
+    private void RenameButton_Click(object sender, RoutedEventArgs e)
+    {
+        var text = (RenameBox.Text ?? "").Trim();
+        var byteCount = System.Text.Encoding.UTF8.GetByteCount(text);
+        if (text.Length == 0 || byteCount > EdifierProtocol.MaxModelNameBytes)
+        {
+            RenameCard.Description = Strings.RenameTooLong;
+            return;
+        }
+        if (_speaker.RequestModelName(text))
+        {
+            _lastSyncedDeviceName = text;
+            RenameCard.Description = Strings.RenameSaved;
+            Log.Write($"Bluetooth name -> {text}");
+        }
+    }
+
     private void UpdatePowerSaving(bool? on)
     {
+        var connected = _speaker.State == SpeakerState.Connected;
+        var unsupported = connected && _speaker.Capabilities is { SupportsEnergySaving: false } && on is null;
         PowerSavingCard.IsEnabled = on is not null;
-        PowerSavingCard.Description = on is null ? NotConnectedYet : PowerSavingDescription;
+        PowerSavingCard.Description = on is not null ? Strings.PowerSavingDesc
+            : unsupported ? Strings.PowerSavingKnobOnly
+            : Strings.NotConnectedYet;
         if (on is not { } value || PowerSavingSwitch.IsOn == value) return;
         _updatingPowerSaving = true;
         try
@@ -239,7 +591,6 @@ public sealed partial class VolumeWindow
             Log.Write($"Power saving -> {(PowerSavingSwitch.IsOn ? "on" : "off")}");
     }
 
-    /// <summary>Connect to speaker and Start with Windows, as the app has them.</summary>
     private void UpdateSwitches(bool running, bool autostart)
     {
         _updatingSwitches = true;
@@ -266,18 +617,13 @@ public sealed partial class VolumeWindow
 
     private void ExitButton_Click(object sender, RoutedEventArgs e) => _commands.Exit();
 
-    /// <summary>What an MCP app runs: this exe with --mcp.</summary>
     private static string McpCommand => $"\"{Environment.ProcessPath}\" --mcp";
 
     private void SetMcpEnabled(bool enabled)
     {
         McpCommandCard.IsEnabled = enabled;
-        McpCommandCard.Description = enabled
-            ? "Add it as a local (stdio) MCP server in Claude, VS Code or another MCP app."
-            : "Turn on AI assistants (MCP) to use it.";
-        McpExpander.Description = enabled
-            ? "MCP apps can read and change the speaker settings, and turn them off."
-            : "Lets Claude, VS Code and other MCP apps control the speakers.";
+        McpCommandCard.Description = enabled ? Strings.McpCmdDescOn : Strings.McpCmdDescOff;
+        McpExpander.Description = enabled ? Strings.McpDescOn : Strings.McpDescOff;
     }
 
     private void McpSwitch_Toggled(object sender, RoutedEventArgs e)
@@ -293,6 +639,6 @@ public sealed partial class VolumeWindow
         var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
         package.SetText(McpCommand);
         Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-        McpCopyButton.Content = "Copied";
+        McpCopyButton.Content = Strings.Copied;
     }
 }

@@ -21,6 +21,7 @@ public sealed partial class VolumeWindow
         UpdateSoundMode(connected ? sound : null);
         UpdateEqualizer(connected ? eq : null);
         UpdateRoom(connected ? sound : null);
+        UpdateDeviceSettings(connected);
         UpdatePowerSaving(connected ? _speaker.PowerSaving : null);
         UpdateSwitches(running, autostart);
         PowerButton.IsEnabled = connected && !_speaker.SwitchedOff;
@@ -28,9 +29,9 @@ public sealed partial class VolumeWindow
         var status = state switch
         {
             SpeakerState.Connected => "",
-            SpeakerState.Connecting => "Connecting…",
-            SpeakerState.Searching => "Looking for the speaker…",
-            _ => "Released",
+            SpeakerState.Connecting => Strings.StatusConnecting,
+            SpeakerState.Searching => Strings.StatusSearching,
+            _ => Strings.StatusReleased,
         };
         StatusText.Text = status;
         StatusText.Visibility = status.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -74,10 +75,10 @@ public sealed partial class VolumeWindow
     {
         var bar = state switch
         {
-            SpeakerState.Stopped => new BarContent(InfoBarSeverity.Informational, "Released",
-                "Another device, such as the ConneX app, can connect to the speaker now.", BarAction.Connect),
+            SpeakerState.Stopped => new BarContent(InfoBarSeverity.Informational, Strings.BarReleasedTitle,
+                Strings.BarReleasedMsg, BarAction.Connect),
             SpeakerState.Searching when _speaker.SwitchedOff => new BarContent(InfoBarSeverity.Informational,
-                "Speakers turned off", "Turn them on with their power button. The app reconnects by itself.", BarAction.None),
+                Strings.BarTurnedOffTitle, Strings.BarTurnedOffMsg, BarAction.None),
             SpeakerState.Searching when detail is not null => Describe(detail),
             _ => null,
         };
@@ -92,9 +93,9 @@ public sealed partial class VolumeWindow
             ConnectionBar.Message = bar.Message;
             ConnectionBar.ActionButton = bar.Action switch
             {
-                BarAction.Reconnect => BarButton("Reconnect", ReconnectButton_Click),
-                BarAction.BluetoothSettings => BarButton("Bluetooth settings", (_, _) => Open("ms-settings:bluetooth")),
-                BarAction.Connect => BarButton("Connect", (_, _) => _ = _commands.SetConnected(true)),
+                BarAction.Reconnect => BarButton(Strings.BtnReconnect, ReconnectButton_Click),
+                BarAction.BluetoothSettings => BarButton(Strings.BtnBluetoothSettings, (_, _) => Open("ms-settings:bluetooth")),
+                BarAction.Connect => BarButton(Strings.BtnConnect, (_, _) => _ = _commands.SetConnected(true)),
                 _ => null,
             };
             ConnectionBar.IsOpen = true;
@@ -109,30 +110,20 @@ public sealed partial class VolumeWindow
         return button;
     }
 
-    /// <summary>The connection's error texts, in plain words.</summary>
     private static BarContent Describe(string detail)
     {
         if (detail == SpeakerConnection.NotFoundHint)
-            return new(InfoBarSeverity.Warning, "Speaker not found",
-                "Are the speakers on? Only one device can control them at a time, so close EDIFIER ConneX on your phone.",
-                BarAction.Reconnect);
+            return new(InfoBarSeverity.Warning, Strings.BarNotFoundTitle, Strings.BarNotFoundMsg, BarAction.Reconnect);
         if (detail.StartsWith("Bluetooth is off", StringComparison.Ordinal))
-            return new(InfoBarSeverity.Warning, "Bluetooth is off",
-                "Turn on Bluetooth, and the app connects by itself.", BarAction.BluetoothSettings);
+            return new(InfoBarSeverity.Warning, Strings.BarBluetoothOffTitle, Strings.BarBluetoothOffMsg, BarAction.BluetoothSettings);
         if (detail == SpeakerConnection.AdapterHint)
-            return new(InfoBarSeverity.Warning, "The PC's Bluetooth adapter stopped responding",
-                "The app turns Bluetooth off and on to wake it. If it stays stuck, unplug the adapter and plug it back in.",
-                BarAction.BluetoothSettings);
+            return new(InfoBarSeverity.Warning, Strings.BarAdapterStuckTitle, Strings.BarAdapterStuckMsg, BarAction.BluetoothSettings);
         if (detail.Contains("out of reach", StringComparison.Ordinal))
-            return new(InfoBarSeverity.Warning, "Can't reach the speaker",
-                "It may be too far away, or another device such as the ConneX app holds its control link.",
-                BarAction.Reconnect);
+            return new(InfoBarSeverity.Warning, Strings.BarUnreachableTitle, Strings.BarUnreachableMsg, BarAction.Reconnect);
         if (detail.Contains("stopped answering", StringComparison.Ordinal)
             || detail.StartsWith("Write to speaker failed", StringComparison.Ordinal))
-            return new(InfoBarSeverity.Warning, "The speaker stopped answering", "The app keeps trying.",
-                BarAction.Reconnect);
-        return new(InfoBarSeverity.Warning, "Can't connect yet",
-            "The app keeps trying. The details are in Settings › Connection › Diagnostics.", BarAction.Reconnect);
+            return new(InfoBarSeverity.Warning, Strings.BarNoAnswerTitle, Strings.BarNoAnswerMsg, BarAction.Reconnect);
+        return new(InfoBarSeverity.Warning, Strings.BarCantConnectTitle, Strings.BarCantConnectMsg, BarAction.Reconnect);
     }
 
     private bool _updatingMode;
@@ -214,8 +205,8 @@ public sealed partial class VolumeWindow
         ModeLed.Opacity = 1;
         // Says what a click does: the mode it goes to.
         var next = ModeBar.Items[(mode + 1) % ModeBar.Items.Count] is SegmentedItem { Content: string name } ? name : null;
-        ToolTipService.SetToolTip(ModeLedButton, next is null ? null : $"Next: {next}");
-        AutomationProperties.SetName(ModeLedButton, next is null ? "Next sound mode" : $"Next sound mode: {next}");
+        ToolTipService.SetToolTip(ModeLedButton, next is null ? null : Strings.NextModeTooltip(next));
+        AutomationProperties.SetName(ModeLedButton, next is null ? Strings.NextSoundMode : Strings.NextSoundModeWithName(next));
         // The glow fades as (1 - distance)² from 55 % at the centre, as in the approved picture.
         var glow = new RadialGradientBrush();
         foreach (var (offset, alpha) in new[] { (0.0, 140), (0.44, 44), (0.7, 13), (1.0, 0) })
