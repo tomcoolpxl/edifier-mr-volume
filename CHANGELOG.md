@@ -3,6 +3,42 @@
 What changed in each release. Written by the release workflow from the commit
 messages and the GitHub issues closed in between; see docs/RELEASING.md.
 
+## v1.6.0 (2026-12-30)
+
+### Features
+
+- **protocol:** add MR5BT support and device settings commands (6b4940a)
+- **settings:** add fine acoustic tuning, speaker settings, and Chinese UI (49f3e8f)
+- **settings:** undo for the equalizer's Reset flat (480d8f0)
+
+### Bug fixes
+
+- **ble:** ask a speaker only for the features it reports (79a101a)
+- **settings:** opening the panel no longer changes the speaker's low cut (8524f51)
+- **settings:** show a speaker setting only when the speaker reports it (cee1188)
+- **settings:** Chinese only for a Simplified Chinese Windows (e73d5ca)
+- **settings:** set_room refuses a bass choice with other exact values (2b5ee3f)
+- **settings:** the Chinese label for turning off when the PC sleeps says sleep (6958514)
+
+### Documentation
+
+- document MR5BT support and verified protocol commands (7acf7e9)
+- README brought up to date, and a Simplified Chinese README (440e2cf)
+- clearer sentences in the Simplified Chinese README (8ca3e03)
+- new pictures of the panel and Settings, in English and Chinese (527789d)
+
+### Maintenance
+
+- **deps:** Bump dotnet-sdk from 11.0.100 to 11.0.101 (#24) (6a4cbe1)
+- **deps:** Bump softprops/action-gh-release (#26) (ae53acd)
+- **deps:** Bump softprops/action-gh-release (#28) (3cdc013)
+- **settings:** put back the comments that explain the settings code (f148fae)
+
+### Other
+
+- Bump the nuget group with 9 updates (#25) (27d02c7)
+- Bump the nuget group with 1 update (#27) (9533c64)
+
 ## v1.5.2 (2026-12-12)
 
 ### Bug fixes
