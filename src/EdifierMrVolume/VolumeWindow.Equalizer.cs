@@ -158,13 +158,13 @@ public sealed partial class VolumeWindow
 
     private void PresetBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_updatingEq || PresetBox.SelectedIndex < 0) return;
+        if (!_built || _updatingEq || PresetBox.SelectedIndex < 0) return;
         SelectEqualizer(ChoiceAt(PresetBox.SelectedIndex));
     }
 
     private void EqResetButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_speaker.Equalizer is not { } eq) return;
+        if (!_built || _speaker.Equalizer is not { } eq) return;
         var flat = new int[eq.Bands.Count];
         SetCustomEqualizer(flat);
     }
@@ -200,7 +200,8 @@ public sealed partial class VolumeWindow
         if (sender is not Slider { Tag: int band }) return;
         var step = (int)Math.Round(e.NewValue);
         _bandRows[band].Value.Text = StepsLabel(step);
-        if (_updatingEq || _speaker.Equalizer is null || _settings.EqChoice != EqPresets.CustomName) return;
+        // Only Your curve's bands can be moved (they're locked on a preset).
+        if (!_built || _updatingEq || _speaker.Equalizer is null || _settings.EqChoice != EqPresets.CustomName) return;
         var steps = _bandRows.Select(r => (int)Math.Round(r.Slider.Value)).ToArray();
         _settings.CustomEq = steps;
         ScheduleSave();

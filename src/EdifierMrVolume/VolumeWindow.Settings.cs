@@ -154,8 +154,13 @@ public sealed partial class VolumeWindow
         BassCard.Header = Strings.BassPresetHeader;
         BassBox.PlaceholderText = Strings.BassPresetPlaceholder;
         AutomationProperties.SetName(BassBox, Strings.BassPresetHeader);
-        LowCutCard.Header = Strings.LowCutHeader;
-        LowCutCard.Description = Strings.LowCutDesc;
+        LowCutExpander.Header = Strings.Advanced;
+        LowCutTitle.Text = Strings.LowCutHeader;
+        LowCutDescription.Text = Strings.LowCutDesc;
+        AutomationProperties.SetName(LowCutFreqSlider, Strings.LowCutFreqName);
+        AutomationProperties.SetName(LowCutMinusButton, Strings.LowCutMinusName);
+        AutomationProperties.SetName(LowCutPlusButton, Strings.LowCutPlusName);
+        AutomationProperties.SetName(LowCutSlopeSlider, Strings.LowCutSlopeName);
         LowCutResetText.Text = Strings.LowCutReset;
         ToolTipService.SetToolTip(LowCutResetButton, Strings.LowCutResetTip);
         WallCard.Header = Strings.SpaceHeader;
@@ -369,6 +374,9 @@ public sealed partial class VolumeWindow
 
     private void LimitSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
+        // Also raised while the panel is being built (Minimum 1 moves the value off 0), before
+        // the label below exists: that crashed the app when the panel first opened. Handlers that
+        // send to the speaker check _built for the same reason.
         if (LimitValue is null) return;
         var level = (int)Math.Clamp(Math.Round(e.NewValue), 1, 30);
         LimitValue.Text = Strings.LevelOfMax(level, VolumeMax);
@@ -388,7 +396,7 @@ public sealed partial class VolumeWindow
 
     private void StartSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
-        if (StartValue is null) return;
+        if (StartValue is null) return; // still being built (see LimitSlider_ValueChanged)
         var level = (int)Math.Clamp(Math.Round(e.NewValue), 0, 30);
         StartValue.Text = Strings.LevelOfMax(level, VolumeMax);
         if (_loadingSettings || level == _settings.StartVolume) return;
@@ -526,7 +534,7 @@ public sealed partial class VolumeWindow
 
     private void ChannelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_updatingDevice || ChannelBox.SelectedIndex < 0) return;
+        if (!_built || _updatingDevice || ChannelBox.SelectedIndex < 0) return;
         byte channel = ChannelBox.SelectedIndex == 1 ? (byte)2 : (byte)1;
         if (_speaker.RequestAudioChannel(channel))
             Log.Write($"Audio channel -> {(channel == 2 ? "Left main" : "Right main")}");
@@ -534,7 +542,7 @@ public sealed partial class VolumeWindow
 
     private void LdacBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_updatingDevice || LdacBox.SelectedIndex < 0 || LdacBox.SelectedIndex > 2) return;
+        if (!_built || _updatingDevice || LdacBox.SelectedIndex < 0 || LdacBox.SelectedIndex > 2) return;
         var mode = (byte)LdacBox.SelectedIndex;
         if (_speaker.RequestHdAudioCodec(mode))
             Log.Write($"HD audio codec (LDAC) -> {mode}");
@@ -542,13 +550,14 @@ public sealed partial class VolumeWindow
 
     private void PromptToneSwitch_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_updatingDevice) return;
+        if (!_built || _updatingDevice) return;
         if (_speaker.RequestPromptTone(PromptToneSwitch.IsOn))
             Log.Write($"Prompt tone -> {(PromptToneSwitch.IsOn ? "on" : "off")}");
     }
 
     private void RenameButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!_built) return;
         var text = (RenameBox.Text ?? "").Trim();
         var byteCount = System.Text.Encoding.UTF8.GetByteCount(text);
         if (text.Length == 0 || byteCount > EdifierProtocol.MaxModelNameBytes)
@@ -586,7 +595,7 @@ public sealed partial class VolumeWindow
 
     private void PowerSavingSwitch_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_updatingPowerSaving) return;
+        if (!_built || _updatingPowerSaving) return;
         if (_speaker.RequestPowerSaving(PowerSavingSwitch.IsOn))
             Log.Write($"Power saving -> {(PowerSavingSwitch.IsOn ? "on" : "off")}");
     }

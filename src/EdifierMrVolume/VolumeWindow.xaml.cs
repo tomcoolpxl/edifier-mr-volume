@@ -33,6 +33,13 @@ public sealed partial class VolumeWindow : Window
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _peekTimer;
     private readonly OutsideClick _outsideClick;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _focusCheck;
+    /// <summary>
+    /// True once the constructor is done. Building the window already raises some controls' change
+    /// events: a slider whose Minimum is above 0 moves its value while the XAML is read. The
+    /// speaker is usually connected by then, so the equalizer, room, device and power saving
+    /// handlers check this first; otherwise opening the panel would change the speaker's settings.
+    /// </summary>
+    private readonly bool _built;
     private bool _updatingFromSpeaker;
     private bool _loadingSettings;
     private bool _settingsOpen;
@@ -108,6 +115,8 @@ public sealed partial class VolumeWindow : Window
         // resize the panel to match.
         MainView.SizeChanged += (_, _) => { if (!_settingsOpen && AppWindow.IsVisible) Place(); };
         SettingsContent.SizeChanged += (_, _) => { if (_settingsOpen && AppWindow.IsVisible) Place(); };
+
+        _built = true;
     }
 
     /// <param name="keyboard">Opened from the keyboard (Win+B, then Enter): show the focus rectangle.</param>
