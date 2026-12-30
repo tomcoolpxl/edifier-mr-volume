@@ -228,7 +228,7 @@ internal static class Strings
     public static string DeskDesc => T("Compensates for reflections from a desk surface.", "补偿音箱摆放在桌面时产生的反射声染色。");
 
     // ── Power & Connection ────────────────────────────────────────
-    public static string SleepOffHeader => T("Turn off when the PC sleeps", "电脑休眠时关闭音箱");
+    public static string SleepOffHeader => T("Turn off when the PC sleeps", "电脑睡眠时关闭音箱");
     public static string SleepOffDesc => T("Turn them back on with their power button.", "唤醒后需手动按音箱电源键开机。");
     public static string PowerSavingHeader => T("Power saving", "节能待机");
     public static string PowerSavingDesc => T("Standby after 15 minutes without sound.", "无音频输入 15 分钟后自动进入待机。");
