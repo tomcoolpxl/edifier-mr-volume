@@ -40,8 +40,8 @@ is no service, driver or background task.
   logged since 10 minutes before the link dropped. If there is one, the panel says so and the
   loop turns Bluetooth off and on (Windows.Devices.Radios, no admin rights), at most every 30
   minutes. None of this runs while the speaker is connected.
-- **EqPresets** and **RoomPresets** hold the equalizer presets, the named room-tuning choices and
-  the volume-limit rule.
+- **EqPresets** and **RoomPresets** hold the equalizer presets, the named bass choices of the
+  Acoustic tuning panel and the volume-limit rule.
 
 ## App
 
@@ -49,7 +49,10 @@ is no service, driver or background task.
   sleep and wake handling, and the single-instance check. It moves the connection's events to the
   UI thread.
 - **VolumeWindow** is the one window, with two views: the panel and the settings. Its code is split
-  into partial files by area (panel, settings, equalizer, room, diagnostics).
+  into partial files by area (panel, settings, equalizer, room, diagnostics). The room file is the
+  Acoustic tuning panel.
+- **Strings** holds the texts in English and Simplified Chinese. settings.json and the MCP tools
+  always use the English names.
 - **TrayIconRenderer** draws the number at the taskbar's pixel size.
 - **TrayWheel** handles the mouse wheel over the number; **OutsideClick** closes the panel on a
   click outside it.
