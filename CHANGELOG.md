@@ -3,6 +3,21 @@
 What changed in each release. Written by the release workflow from the commit
 messages and the GitHub issues closed in between; see docs/RELEASING.md.
 
+## v1.7.0 (2026-12-30)
+
+### Features
+
+- **settings:** the app in German, Spanish, French and Brazilian Portuguese (b1d7187)
+
+### Bug fixes
+
+- **install:** the zip and the installer include the Chinese README (ec306c0)
+- **settings:** screen readers follow a language switch at once (043f85f)
+
+### Documentation
+
+- CONTRIBUTING says that the MR5BT has been tested too (c7c7e68)
+
 ## v1.6.1 (2026-12-30)
 
 ### Bug fixes
