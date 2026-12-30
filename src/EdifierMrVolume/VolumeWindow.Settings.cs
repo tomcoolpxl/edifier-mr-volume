@@ -453,7 +453,7 @@ public sealed partial class VolumeWindow
 
         // Audio channel (0xBB/0xBC, Group 4: 1=RightMain, 2=LeftMain)
         var ch = connected ? _speaker.AudioChannel : null;
-        var chSupported = connected && (caps?.SupportsAudioChannel ?? true) && ch is { Group: 4, Channel: 1 or 2 };
+        var chSupported = caps is { SupportsAudioChannel: true } && ch is { Group: 4, Channel: 1 or 2 };
         ChannelCard.IsEnabled = chSupported;
         ChannelCard.Description = !connected ? Strings.NotConnectedYet
             : chSupported ? Strings.ChannelDesc
@@ -462,7 +462,7 @@ public sealed partial class VolumeWindow
 
         // HD Audio Codec / LDAC (0x91/0x92: 0=Off, 1=48kHz, 2=96kHz)
         var ldac = connected ? _speaker.HdAudioCodec : null;
-        var ldacSupported = connected && (caps?.SupportsHdAudioCodec ?? true) && ldac is not null && ldac.Mode <= 2;
+        var ldacSupported = caps is { SupportsHdAudioCodec: true } && ldac is { Mode: <= 2 };
         LdacCard.IsEnabled = ldacSupported;
         LdacCard.Description = !connected ? Strings.NotConnectedYet
             : ldacSupported ? Strings.LdacDesc
@@ -471,7 +471,7 @@ public sealed partial class VolumeWindow
 
         // Prompt tone (0x86/0x87)
         var tone = connected ? _speaker.PromptTone : null;
-        var toneSupported = connected && (caps?.SupportsPromptTone ?? true) && tone is not null;
+        var toneSupported = caps is { SupportsPromptTone: true } && tone is not null;
         PromptToneCard.IsEnabled = toneSupported;
         PromptToneCard.Description = !connected ? Strings.NotConnectedYet
             : toneSupported ? Strings.PromptToneDesc
@@ -479,7 +479,7 @@ public sealed partial class VolumeWindow
             : Strings.NotConnectedYet;
 
         // Bluetooth name rename (0xC9/0xCA)
-        var nameSupported = connected && (caps?.SupportsBtNameSet ?? true) && _speaker.DeviceName is not null;
+        var nameSupported = caps is { SupportsBtNameSet: true } && _speaker.DeviceName is not null;
         RenameCard.IsEnabled = nameSupported;
         if (!connected)
         {

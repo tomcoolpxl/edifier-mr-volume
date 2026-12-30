@@ -31,8 +31,9 @@ is no service, driver or background task.
 - **SpeakerConnection** is one long-running loop. It finds the speaker by its advertisement,
   opens the control service, then sends queued writes and handles what the speaker pushes (every
   knob step and mode change). It asks the volume every 5 seconds to notice a dead link and the
-  sound mode every 30 seconds. When the link drops it reconnects, waiting 2 to 30 seconds between
-  tries. It raises `StateChanged` and `VolumeChanged` on its own thread.
+  sound mode every 30 seconds. Features only some models have are asked for once the speaker's own
+  feature list (`0xD8`) reports them. When the link drops it reconnects, waiting 2 to 30 seconds
+  between tries. It raises `StateChanged` and `VolumeChanged` on its own thread.
 - **BluetoothAdapter** and **AdapterRecovery** handle a PC adapter that stopped answering: it
   still sees the speaker, but connections fail. After 3 such failures in a row the loop reads
   Windows' System log (at most once a minute) for BTHUSB event 3, "the adapter did not respond",
@@ -85,6 +86,7 @@ When the panel is closed, only the connection loop is active.
 
 ## Rules
 
+- **Ask only for features the speaker reported.** No answer to `0xD8` means it has none of them.
 - **Write only what the speaker reported.** A write changes one value and repeats the other bytes
   exactly as the speaker sent them. The sound-mode command carries six room-tuning bytes, and
   building them any other way once changed the room tuning.
