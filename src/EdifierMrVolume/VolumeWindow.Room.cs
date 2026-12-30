@@ -1,5 +1,7 @@
 using EdifierMrVolume.Core;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
@@ -20,6 +22,8 @@ public sealed partial class VolumeWindow
     /// <summary>Tuning this app asked for and the speaker hasn't reported yet; shown meanwhile.</summary>
     private EdifierProtocol.RoomTuning? _roomTarget;
     private long _roomTargetUntil;
+    private const int RoomTargetMs = 5_000;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _roomTargetTimer;
     private EdifierProtocol.RoomTuning? _shownRoom;
 
     /// <summary>Shows the speaker's room tuning; disabled (and says why) until it is known.</summary>
@@ -64,8 +68,7 @@ public sealed partial class VolumeWindow
             // Fine Low Cutoff controls, in the Advanced fold
             if (LowCutFreqSlider.Value != tuning.LowCutHz) LowCutFreqSlider.Value = tuning.LowCutHz;
             LowCutFreqText.Text = Strings.LowCutFreqLabel(tuning.LowCutHz);
-            LowCutMinusButton.IsEnabled = tuning.LowCutHz > EdifierProtocol.RoomTuning.MinLowCutHz;
-            LowCutPlusButton.IsEnabled = tuning.LowCutHz < EdifierProtocol.RoomTuning.MaxLowCutHz;
+            UpdateLowCutSteps(tuning.LowCutHz);
 
             if (LowCutSlopeSlider.Value != tuning.Slope) LowCutSlopeSlider.Value = tuning.Slope;
             LowCutSlopeText.Text = Strings.LowCutSlopeLabel(tuning.SlopeDbPerOctave);
@@ -84,6 +87,21 @@ public sealed partial class VolumeWindow
         }
     }
 
+    /// <summary>
+    /// Off at the end of the range, but not while it has the focus: WinUI would move the focus to
+    /// the next control, and the next key press would work that one. Checked again on leaving.
+    /// </summary>
+    private void UpdateLowCutSteps(int hz)
+    {
+        LowCutMinusButton.IsEnabled = hz > EdifierProtocol.RoomTuning.MinLowCutHz || LowCutMinusButton.FocusState != FocusState.Unfocused;
+        LowCutPlusButton.IsEnabled = hz < EdifierProtocol.RoomTuning.MaxLowCutHz || LowCutPlusButton.FocusState != FocusState.Unfocused;
+    }
+
+    private void LowCutStep_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_built && _shownRoom is { } room) UpdateLowCutSteps(room.LowCutHz);
+    }
+
     private void LowCutCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var t = _shownRoom ?? new EdifierProtocol.RoomTuning(20, 3, 0, false);
@@ -98,6 +116,17 @@ public sealed partial class VolumeWindow
         var h = LowCutCanvas.ActualHeight;
         if (w < 40 || h < 40) return;
 
+        // The app's own colours, or in a contrast theme the theme's: solid ones, and no shading.
+        var contrast = NativeTheme.HighContrastOn();
+        var label = contrast ? ContrastColor(NativeTheme.ColorWindowText)
+            : ((SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"]).Color;
+        var grid = contrast ? label : Color.FromArgb(45, 136, 136, 136);
+        var accent = contrast ? ContrastColor(NativeTheme.ColorHighlight) : Color.FromArgb(255, 200, 95, 72);
+
+        // Every knob step comes through here too: draw only what changed.
+        var drawing = (cutoffHz, slopeDbPerOct, w, h, contrast, label, accent);
+        if (drawing == _lowCutDrawing) return;
+        _lowCutDrawing = drawing;
         LowCutCanvas.Children.Clear();
 
         const double padL = 28, padR = 10, padT = 16, padB = 10;
@@ -110,9 +139,8 @@ public sealed partial class VolumeWindow
         double X(double f) => padL + (f - minF) / (maxF - minF) * plotW;
         double Y(double db) => padT + (maxDb - db) / (maxDb - minDb) * plotH;
 
-        var gridBrush = new SolidColorBrush(Color.FromArgb(45, 136, 136, 136));
-        var labelBrush = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
-        var accent = Color.FromArgb(255, 200, 95, 72);
+        var gridBrush = new SolidColorBrush(grid);
+        var labelBrush = new SolidColorBrush(label);
         var curveBrush = new SolidColorBrush(accent);
         var fillBrush = new LinearGradientBrush
         {
@@ -140,9 +168,7 @@ public sealed partial class VolumeWindow
                 StrokeDashArray = db == 0 ? null : new DoubleCollection { 2, 3 },
             });
             var tb = new TextBlock { Text = db.ToString(), FontSize = 9, Foreground = labelBrush };
-            Canvas.SetLeft(tb, 0);
-            Canvas.SetTop(tb, y - 6);
-            LowCutCanvas.Children.Add(tb);
+            AddLabel(tb, 0, y - 6);
         }
 
         // Vertical frequency grid lines & labels (20, 40, 60, 80, 100 Hz)
@@ -160,15 +186,21 @@ public sealed partial class VolumeWindow
                 StrokeDashArray = new DoubleCollection { 2, 3 },
             });
             var tb = new TextBlock { Text = f.ToString(), FontSize = 9, Foreground = labelBrush };
-            Canvas.SetLeft(tb, x - 8);
-            Canvas.SetTop(tb, 0);
-            LowCutCanvas.Children.Add(tb);
+            AddLabel(tb, x - 8, 0);
         }
 
         var hzLabel = new TextBlock { Text = "Hz", FontSize = 9, Foreground = labelBrush };
-        Canvas.SetLeft(hzLabel, w - padR - 12);
-        Canvas.SetTop(hzLabel, 0);
-        LowCutCanvas.Children.Add(hzLabel);
+        AddLabel(hzLabel, w - padR - 12, 0);
+
+        // The picture says nothing the texts and sliders below it don't, so screen readers skip
+        // its loose numbers.
+        void AddLabel(TextBlock text, double left, double top)
+        {
+            AutomationProperties.SetAccessibilityView(text, AccessibilityView.Raw);
+            Canvas.SetLeft(text, left);
+            Canvas.SetTop(text, top);
+            LowCutCanvas.Children.Add(text);
+        }
 
         // Compute high-pass attenuation line below cutoffHz:
         // At f = cutoffHz, attenuation = 0 dB; at f = cutoffHz / 2, attenuation = -slopeDbPerOct.
@@ -196,7 +228,7 @@ public sealed partial class VolumeWindow
         // Shaded roll-off wedge (matches ConneX visual)
         areaPoints.Add(new Point(X(cutoffHz), Y(minDb)));
         areaPoints.Add(new Point(X(bottomF), Y(minDb)));
-        LowCutCanvas.Children.Add(new Polygon { Points = areaPoints, Fill = fillBrush });
+        if (!contrast) LowCutCanvas.Children.Add(new Polygon { Points = areaPoints, Fill = fillBrush });
 
         // Curve stroke
         LowCutCanvas.Children.Add(new Polyline
@@ -210,15 +242,27 @@ public sealed partial class VolumeWindow
         // Cutoff marker dot at (halfOctaveF, -slopeDbPerOct)
         var dotX = X(halfOctaveF);
         var dotY = Y(Math.Max(minDb, halfOctaveDb));
-        var halo = new Ellipse { Width = 14, Height = 14, Fill = new SolidColorBrush(Color.FromArgb(70, accent.R, accent.G, accent.B)) };
-        Canvas.SetLeft(halo, dotX - 7);
-        Canvas.SetTop(halo, dotY - 7);
-        LowCutCanvas.Children.Add(halo);
+        if (!contrast)
+        {
+            var halo = new Ellipse { Width = 14, Height = 14, Fill = new SolidColorBrush(Color.FromArgb(70, accent.R, accent.G, accent.B)) };
+            Canvas.SetLeft(halo, dotX - 7);
+            Canvas.SetTop(halo, dotY - 7);
+            LowCutCanvas.Children.Add(halo);
+        }
 
         var dot = new Ellipse { Width = 6, Height = 6, Fill = curveBrush };
         Canvas.SetLeft(dot, dotX - 3);
         Canvas.SetTop(dot, dotY - 3);
         LowCutCanvas.Children.Add(dot);
+    }
+
+    /// <summary>What <see cref="LowCutCanvas"/> shows now.</summary>
+    private (int, int, double, double, bool, Color, Color)? _lowCutDrawing;
+
+    private static Color ContrastColor(int index)
+    {
+        var c = NativeTheme.SystemColor(index);
+        return Color.FromArgb(255, c.R, c.G, c.B);
     }
 
     private void BassBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -320,8 +364,10 @@ public sealed partial class VolumeWindow
         if (wanted == shown) return true;
         if (!_speaker.RequestRoomTuning(wanted)) return false;
         _roomTarget = wanted;
-        _roomTargetUntil = Environment.TickCount64 + 5_000;
+        _roomTargetUntil = Environment.TickCount64 + RoomTargetMs;
         ShowRoom(wanted);
+        // If the speaker never reports it, show what it does have, so it can be chosen again.
+        Restart(ref _roomTargetTimer, RoomTargetMs, () => UpdateRoom(_speaker.State == SpeakerState.Connected ? _speaker.SoundMode : null));
         Log.Write($"Room -> {wanted.LowCutHz} Hz / -{wanted.SlopeDbPerOctave} dB/oct, space {wanted.Space}, desk {(wanted.Desktop ? "on" : "off")}");
         return true;
     }

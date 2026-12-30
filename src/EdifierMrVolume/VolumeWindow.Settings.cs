@@ -69,6 +69,16 @@ public sealed partial class VolumeWindow
     internal void ApplyLanguage()
     {
         Title = Strings.WindowTitle;
+        // Windows picks the font for Chinese characters by this, not by the text: without it, a
+        // Japanese PC draws them in their Japanese form.
+        Root.Language = Strings.IsChinese ? Strings.LangZh : Strings.LangEn;
+        // The switches' own words follow Windows' language, not the app's.
+        foreach (var toggle in (ToggleSwitch[])[ShowOnKnobSwitch, LimitSwitch, StartSwitch, HotkeysSwitch, DeskSwitch,
+                     PromptToneSwitch, SleepOffSwitch, PowerSavingSwitch, ConnectSwitch, AutostartSwitch, McpSwitch])
+        {
+            toggle.OnContent = Strings.SwitchOn;
+            toggle.OffContent = Strings.SwitchOff;
+        }
 
         // Main panel
         ToolTipService.SetToolTip(PowerButton, Strings.TrayPowerOff);
@@ -162,6 +172,9 @@ public sealed partial class VolumeWindow
         AutomationProperties.SetName(LowCutPlusButton, Strings.LowCutPlusName);
         AutomationProperties.SetName(LowCutSlopeSlider, Strings.LowCutSlopeName);
         LowCutResetText.Text = Strings.LowCutReset;
+        // A button whose content is a panel has no name of its own. The tooltip's text begins
+        // with the visible one, so speech input finds it too.
+        AutomationProperties.SetName(LowCutResetButton, Strings.LowCutResetTip);
         ToolTipService.SetToolTip(LowCutResetButton, Strings.LowCutResetTip);
         WallCard.Header = Strings.SpaceHeader;
         WallCard.Description = Strings.SpaceDesc;
@@ -313,6 +326,26 @@ public sealed partial class VolumeWindow
         _saveTimer.Start();
     }
 
+    /// <summary>
+    /// Runs an action once, a little after <paramref name="ms"/>, counted from the last call: for
+    /// a change shown before the speaker reports it, when that report never comes.
+    /// </summary>
+    private void Restart(ref Microsoft.UI.Dispatching.DispatcherQueueTimer? timer, int ms, Action action)
+    {
+        if (timer is null)
+        {
+            timer = DispatcherQueue.CreateTimer();
+            timer.IsRepeating = false;
+            timer.Interval = TimeSpan.FromMilliseconds(ms + 100);
+            timer.Tick += (_, _) =>
+            {
+                if (!_exiting) action();
+            };
+        }
+        timer.Stop();
+        timer.Start();
+    }
+
     /// <summary>Writes a change still waiting in <see cref="ScheduleSave"/> now (on exit).</summary>
     private void FlushSave()
     {
@@ -459,6 +492,7 @@ public sealed partial class VolumeWindow
     private bool _updatingPowerSaving;
     private bool _updatingDevice;
     private string? _lastSyncedDeviceName;
+    private bool _renaming;
     /// <summary>How the last rename went, shown instead of the description; null when there is nothing to say.</summary>
     private Func<string>? _renameResult;
 
@@ -560,7 +594,7 @@ public sealed partial class VolumeWindow
 
     private async void RenameButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!_built) return;
+        if (!_built || _renaming) return;
         var text = (RenameBox.Text ?? "").Trim();
         var byteCount = System.Text.Encoding.UTF8.GetByteCount(text);
         if (text.Length == 0 || byteCount > EdifierProtocol.MaxModelNameBytes)
@@ -569,12 +603,21 @@ public sealed partial class VolumeWindow
             return;
         }
         // "Saved" only once the speaker has said so: no answer within 1.5 s is a failure.
+        // The button stays on, so the keyboard focus doesn't move to the switch below it; a second
+        // press meanwhile does nothing.
         ShowRenameResult(null);
-        RenameButton.IsEnabled = false;
+        _renaming = true;
         Log.Write($"Bluetooth name -> {text}");
-        var saved = await _speaker.SetModelNameAsync(text);
+        bool saved;
+        try
+        {
+            saved = await _speaker.SetModelNameAsync(text);
+        }
+        finally
+        {
+            _renaming = false;
+        }
         if (_exiting) return;
-        RenameButton.IsEnabled = true;
         Log.Write(saved ? "Bluetooth name saved." : "Bluetooth name not saved: the speaker didn't confirm it.");
         ShowRenameResult(saved ? () => Strings.RenameSaved : () => Strings.RenameFailed);
     }
@@ -585,15 +628,27 @@ public sealed partial class VolumeWindow
         RenameCard.Description = result?.Invoke() ?? Strings.RenameDesc;
     }
 
+    /// <summary>
+    /// The panel closed: the box shows the speaker's name again, not one that was typed and never
+    /// saved. A rename still under way keeps its text and its result.
+    /// </summary>
+    private void ForgetRename()
+    {
+        if (_renaming) return;
+        RenameBox.Text = _speaker.DeviceName ?? "";
+        ShowRenameResult(null);
+    }
+
     /// <summary>Shows the speaker's power saving setting; disabled (and says why) until it is known.</summary>
     private void UpdatePowerSaving(bool? on)
     {
         var connected = _speaker.State == SpeakerState.Connected;
-        var unsupported = connected && _speaker.Capabilities is { SupportsEnergySaving: false } && on is null;
         PowerSavingCard.IsEnabled = on is not null;
         PowerSavingCard.Description = on is not null ? Strings.PowerSavingDesc
-            : unsupported ? Strings.PowerSavingKnobOnly
-            : Strings.NotConnectedYet;
+            : !connected ? Strings.NotConnectedYet
+            // Not before the speaker has had its chances to answer.
+            : _speaker is { StillAsking: false, Capabilities.SupportsEnergySaving: false } ? Strings.PowerSavingKnobOnly
+            : Strings.PowerSavingUnknown;
         if (on is not { } value || PowerSavingSwitch.IsOn == value) return;
         _updatingPowerSaving = true;
         try
@@ -614,13 +669,18 @@ public sealed partial class VolumeWindow
     }
 
     /// <summary>Connect to speaker and Start with Windows, as the app has them.</summary>
-    private void UpdateSwitches(bool running, bool autostart)
+    private void UpdateSwitches(bool running, Autostart.State autostart)
     {
         _updatingSwitches = true;
         try
         {
             if (ConnectSwitch.IsOn != running) ConnectSwitch.IsOn = running;
-            if (AutostartSwitch.IsOn != autostart) AutostartSwitch.IsOn = autostart;
+            var starts = autostart == Autostart.State.On;
+            if (AutostartSwitch.IsOn != starts) AutostartSwitch.IsOn = starts;
+            // Turned off in Windows: only Windows turns it on again, so say where.
+            var blocked = autostart == Autostart.State.TurnedOffInWindows;
+            AutostartCard.IsEnabled = !blocked;
+            AutostartCard.Description = blocked ? Strings.AutostartBlocked : null!;
         }
         finally
         {

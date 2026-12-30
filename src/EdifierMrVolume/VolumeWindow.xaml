@@ -542,6 +542,7 @@
                                                 Padding="8,4"
                                                 VerticalAlignment="Center"
                                                 AutomationProperties.Name="Lower the low cutoff frequency"
+                                                LostFocus="LowCutStep_LostFocus"
                                                 Click="LowCutMinusButton_Click">
                                                 <FontIcon Glyph="&#xE738;" FontSize="12" />
                                             </Button>
@@ -565,6 +566,7 @@
                                                 Padding="8,4"
                                                 VerticalAlignment="Center"
                                                 AutomationProperties.Name="Raise the low cutoff frequency"
+                                                LostFocus="LowCutStep_LostFocus"
                                                 Click="LowCutPlusButton_Click">
                                                 <FontIcon Glyph="&#xE710;" FontSize="12" />
                                             </Button>
@@ -588,11 +590,12 @@
                                                 IsThumbToolTipEnabled="False"
                                                 AutomationProperties.Name="Roll-off slope"
                                                 ValueChanged="LowCutSlopeSlider_ValueChanged" />
+                                            <!-- Outer columns half as wide: each number is under its tick. -->
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="2*" />
+                                                    <ColumnDefinition Width="2*" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Grid.Column="0" Style="{StaticResource CaptionTextBlockStyle}" Text="−6" HorizontalAlignment="Left" />
@@ -628,9 +631,9 @@
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="2*" />
+                                            <ColumnDefinition Width="2*" />
+                                            <ColumnDefinition Width="2*" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Style="{StaticResource CaptionTextBlockStyle}" Text="0 dB" HorizontalAlignment="Left" />
@@ -810,7 +813,7 @@
                             </controls:SettingsCard>
                         </controls:SettingsExpander.Items>
                     </controls:SettingsExpander>
-                    <controls:SettingsExpander x:Name="DiagExpander" Header="Diagnostics">
+                    <controls:SettingsExpander x:Name="DiagExpander" Header="Diagnostics" Expanded="DiagExpander_Expanded">
                         <controls:SettingsExpander.HeaderIcon>
                             <FontIcon Glyph="&#xE9D9;" />
                         </controls:SettingsExpander.HeaderIcon>

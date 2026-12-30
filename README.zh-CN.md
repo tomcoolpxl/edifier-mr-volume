@@ -130,7 +130,7 @@ Windows 会隐藏新图标。请在“设置 › 个性化 › 任务栏 › 其
 
 ## 构建与贡献
 
-需要 .NET 11 SDK；发布时还需要 Visual Studio 的“使用 C++ 的桌面开发”（Desktop development with C++）工作负载。本软件面向 .NET 10，使用 WinUI 3（Windows App SDK 2.6）和 [H.NotifyIcon](https://github.com/HavenDV/H.NotifyIcon)。
+需要 .NET 11 SDK；发布时还需要 Visual Studio 的“使用 C++ 的桌面开发”（Desktop development with C++）工作负载。本软件面向 .NET 10，使用 WinUI 3（Windows App SDK 2）和 [H.NotifyIcon](https://github.com/HavenDV/H.NotifyIcon)。
 
 ```powershell
 dotnet test tests/EdifierMrVolume.Core.Tests                  # protocol tests

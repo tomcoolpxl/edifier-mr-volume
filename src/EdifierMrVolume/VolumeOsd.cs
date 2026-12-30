@@ -32,6 +32,8 @@ internal sealed unsafe partial class VolumeOsd : IDisposable
 
     /// <summary>The bar, for the window procedure: a static callback from Windows. There is only one.</summary>
     private static VolumeOsd? s_bar;
+    /// <summary>The window class, registered once: a second time fails, also after the window is gone.</summary>
+    private static ushort s_class;
 
     private readonly DispatcherQueue _queue;
     private readonly DispatcherQueueTimer _hideTimer;
@@ -312,6 +314,24 @@ internal sealed unsafe partial class VolumeOsd : IDisposable
     {
         if (_window != 0) return true;
         var instance = GetModuleHandleW(null);
+        if (s_class == 0) s_class = RegisterClass(instance);
+        if (s_class == 0)
+        {
+            Log.Write($"Volume bar: window class not registered ({Marshal.GetLastPInvokeError()}).");
+            return false;
+        }
+        // Not click-through (no WS_EX_TRANSPARENT), so a click can fade it out; the
+        // see-through corners still pass clicks on.
+        _window = CreateWindowExW(
+            WsExLayered | WsExTopmost | WsExToolWindow | WsExNoActivate,
+            s_class, 0, WsPopup, 0, 0, 1, 1, 0, 0, instance, 0);
+        if (_window == 0) Log.Write($"Volume bar: window not created ({Marshal.GetLastPInvokeError()}).");
+        else s_bar = this;
+        return _window != 0;
+    }
+
+    private static ushort RegisterClass(nint instance)
+    {
         var className = Marshal.StringToHGlobalUni("EdifierMrVolume.Osd");
         try
         {
@@ -323,20 +343,7 @@ internal sealed unsafe partial class VolumeOsd : IDisposable
                 Cursor = LoadCursorW(0, IdcArrow),
                 ClassName = className,
             };
-            var atom = RegisterClassExW(ref windowClass);
-            if (atom == 0)
-            {
-                Log.Write($"Volume bar: window class not registered ({Marshal.GetLastPInvokeError()}).");
-                return false;
-            }
-            // Not click-through (no WS_EX_TRANSPARENT), so a click can fade it out; the
-            // see-through corners still pass clicks on.
-            _window = CreateWindowExW(
-                WsExLayered | WsExTopmost | WsExToolWindow | WsExNoActivate,
-                atom, 0, WsPopup, 0, 0, 1, 1, 0, 0, instance, 0);
-            if (_window == 0) Log.Write($"Volume bar: window not created ({Marshal.GetLastPInvokeError()}).");
-            else s_bar = this;
-            return _window != 0;
+            return RegisterClassExW(ref windowClass);
         }
         finally
         {

@@ -1,6 +1,6 @@
 # Edifier MR Volume
 
-Unofficial Windows tray app (WinUI 3, .NET 10, Windows App SDK 2.6, unpackaged and
+Unofficial Windows tray app (WinUI 3, .NET 10, Windows App SDK 2, unpackaged and
 self-contained) that shows and sets the hardware volume of Edifier MR studio monitors over
 Bluetooth LE. See README.md for features and the verified protocol.
 

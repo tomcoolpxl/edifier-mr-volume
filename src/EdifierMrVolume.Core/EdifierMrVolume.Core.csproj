@@ -8,4 +8,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- For the simulated speaker the tests connect to (ISpeakerTransport). -->
+    <InternalsVisibleTo Include="EdifierMrVolume.Core.Tests" />
+  </ItemGroup>
+
 </Project>

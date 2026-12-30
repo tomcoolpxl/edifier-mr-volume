@@ -13,7 +13,7 @@ internal sealed record McpActions(
     Func<int, int?> SetVolume,
     Func<int, int?> ChangeVolume,
     Func<bool, int?> SetMuted,
-    Func<string, bool> SelectEqualizer,
+    Func<string, int[]?> SelectEqualizer,
     Func<int[], string?> SetCustomEqualizer,
     Func<int?, string?, bool?, int?, int?, string?> SetRoom,
     Func<Task<bool>> PowerOff);
@@ -32,10 +32,13 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
     private static readonly string[] EqChoices = [.. EqPresets.All.Select(p => p.Name), EqPresets.CustomLabel];
     private static readonly string[] BassChoices = [.. RoomPresets.Bass.Select(b => b.Name)];
 
-    private const string Instructions =
-        "Controls Edifier MR studio monitors (MR4.5, MR3, MR5) through the Edifier MR Volume app, " +
+    private static readonly string Instructions =
+        $"Controls Edifier MR studio monitors ({string.Join(", ", ModelNames())}) through the Edifier MR Volume app, " +
         "which holds their Bluetooth control link. Volume goes from 0 to 30; the app's Volume limit " +
         "(set by the user) caps what it sets. Call get_status first to see the current values.";
+
+    /// <summary>The models by the name on the box: "MR4.5", without the hardware revision.</summary>
+    private static IEnumerable<string> ModelNames() => EdifierProtocol.Models.Select(m => m.Name.Split(' ')[0]).Distinct();
 
     public McpServerOptions CreateOptions()
     {
@@ -173,9 +176,9 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
                     {
                         var label = String(args, "preset");
                         if (!EqChoices.Contains(label)) return Error($"Unknown preset. Use one of: {string.Join(", ", EqChoices)}.");
-                        if (!await OnUi(() => actions.SelectEqualizer(EqPresets.ChoiceFor(label))))
+                        if (await OnUi(() => actions.SelectEqualizer(EqPresets.ChoiceFor(label))) is not { } steps)
                             return Error("The speaker hasn't reported its equalizer yet.");
-                        return await StatusAsync(() => speaker.SoundMode?.Mode == 2, token);
+                        return await StatusAsync(() => HeardInCustom(steps), token);
                     }
                 case "set_custom_equalizer":
                     {
@@ -184,7 +187,7 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
                         var steps = array.EnumerateArray().Select(e => e.GetInt32()).ToArray();
                         var problem = await OnUi(() => actions.SetCustomEqualizer(steps));
                         if (problem is not null) return Error(problem);
-                        return await StatusAsync(() => speaker.Equalizer?.Steps.SequenceEqual(steps) == true && speaker.SoundMode?.Mode == 2, token);
+                        return await StatusAsync(() => HeardInCustom(steps), token);
                     }
                 case "set_room":
                     {
@@ -220,6 +223,10 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
         target is { } level
             ? StatusAsync(() => speaker.Volume?.Current == level, token)
             : Task.FromResult(Error(NotConnected()));
+
+    /// <summary>The speaker reports this curve, and the mode it is heard in.</summary>
+    private bool HeardInCustom(int[] steps) =>
+        speaker.Equalizer?.Steps.SequenceEqual(steps) == true && speaker.SoundMode?.Mode == 2;
 
     private bool RoomIs(int? position, string? bass, bool? desk, int? lowCutHz, int? slope)
     {
@@ -277,7 +284,7 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
             else w.WriteNull("volume_limit");
             if (speaker.SoundMode is { } sound)
             {
-                w.WriteString("sound_mode", ModeNames[Math.Clamp(sound.Mode, 0, ModeNames.Length - 1)]);
+                w.WriteString("sound_mode", sound.Mode >= 0 && sound.Mode < ModeNames.Length ? ModeNames[sound.Mode] : $"unknown ({sound.Mode})");
                 if (EdifierProtocol.TryDecodeRoomTuning(sound, out var room))
                 {
                     w.WriteStartObject("room");
@@ -293,12 +300,14 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
             }
             if (speaker.Equalizer is { } eq)
             {
+                var steps = eq.Steps;
                 w.WriteStartObject("equalizer");
-                w.WriteString("curve", EqPresets.Label(EqPresets.Resolve(settings.EqChoice, settings.CustomEq, eq).Choice));
+                w.WriteString("curve", EqPresets.StoppedHalfway(settings.EqUnfinished, steps)
+                    ? "none: a change hasn't finished, set it again"
+                    : EqPresets.Label(EqPresets.Resolve(settings.EqChoice, settings.CustomEq, eq).Choice));
                 w.WriteString("heard_in", "Custom mode");
                 w.WriteNumber("steps_range", eq.Range);
                 w.WriteStartArray("bands");
-                var steps = eq.Steps;
                 for (var i = 0; i < eq.Bands.Count; i++)
                 {
                     w.WriteStartObject();

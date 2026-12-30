@@ -59,7 +59,7 @@ public partial class App : Application
     /// <summary>The start volume runs once per app start, not again on every reconnect.</summary>
     private bool _startVolumeDone;
     /// <summary>Read from the registry only when it may have changed, not on every update.</summary>
-    private bool? _autostart;
+    private Autostart.State? _autostart;
     private bool? _lightTaskbar;
     /// <summary>The tray icon's pixel size for the taskbar's display, and the size it was drawn at.</summary>
     private int _iconSize;
@@ -79,8 +79,7 @@ public partial class App : Application
         var renderIndex = Array.IndexOf(commandLine, "--render-icons");
         if (renderIndex >= 0 && renderIndex + 1 < commandLine.Length)
         {
-            RenderIconSamples(commandLine[renderIndex + 1]);
-            Exit();
+            RenderSamples(commandLine[renderIndex + 1]);
             return;
         }
 
@@ -97,6 +96,8 @@ public partial class App : Application
         // log would land in that app's private folder: start again outside it (see ContainerEscape).
         if (ContainerEscape.RelaunchIfContained())
         {
+            // Explorer can't pass a switch on, so ask the new copy once it listens.
+            if (commandLine.Contains("--show")) SignalWhenRunning(ShowSignalName, TimeSpan.FromSeconds(10));
             Exit();
             return;
         }
@@ -186,7 +187,7 @@ public partial class App : Application
         var actions = new McpActions(
             SetVolume: level => SetVolumeFromApp(level, relative: false),
             ChangeVolume: steps => SetVolumeFromApp(steps, relative: true),
-            SetMuted: muted => _speaker.Volume is { } v && (ShownLevel(v) == 0) == muted ? ShownLevel(v) : ToggleMute(null),
+            SetMuted: SetMuted,
             SelectEqualizer: choice => EnsureWindow().SelectEqualizer(choice),
             SetCustomEqualizer: steps => EnsureWindow().SetCustomEqualizer(steps),
             SetRoom: (position, bass, desk, lowCutHz, slope) => EnsureWindow().SetRoom(position, bass, desk, lowCutHz, slope),
@@ -207,7 +208,7 @@ public partial class App : Application
     private int? SetVolumeFromApp(int value, bool relative)
     {
         if (_exiting || _speaker.State != SpeakerState.Connected || _speaker.Volume is not { } volume) return null;
-        var from = ShownLevel(volume);
+        var from = LevelToChange(volume);
         var target = VolumeRules.Clamp(relative ? from + value : value, from, volume.Max, _settings.EffectiveVolumeLimit);
         Log.Write($"Volume -> {target} (MCP)");
         _wheelTarget = target;
@@ -284,6 +285,13 @@ public partial class App : Application
     private int ShownLevel(VolumeLevel volume) =>
         Environment.TickCount64 - _wheelAt < 1000 ? _wheelTarget : volume.Current;
 
+    /// <summary>
+    /// The level a next change counts from. While changes follow each other that is the last one
+    /// asked for, not the speaker's reply, which lags behind.
+    /// </summary>
+    private int LevelToChange(VolumeLevel volume) =>
+        Environment.TickCount64 - _wheelAt < 1500 ? _wheelTarget : volume.Current;
+
     /// <summary>The volume bar in the Windows theme (the taskbar's light or dark), with the accent colour.</summary>
     private OsdColors OsdColors()
     {
@@ -312,8 +320,7 @@ public partial class App : Application
     private int? ToggleMute(int? shownLevel)
     {
         if (_exiting || _speaker.State != SpeakerState.Connected || _speaker.Volume is not { } volume) return null;
-        var now = Environment.TickCount64;
-        var current = shownLevel ?? (now - _wheelAt < 1500 ? _wheelTarget : volume.Current);
+        var current = shownLevel ?? LevelToChange(volume);
         int target;
         if (current > 0)
         {
@@ -326,10 +333,18 @@ public partial class App : Application
             _levelBeforeMute = null;
         }
         _wheelTarget = target;
-        _wheelAt = now;
+        _wheelAt = Environment.TickCount64;
         _speaker.RequestVolume(target);
         SetTrayText(target.ToString(), dimmed: false);
         return target;
+    }
+
+    /// <summary>Mute or unmute, from an MCP app: does nothing when it is so already.</summary>
+    private int? SetMuted(bool muted)
+    {
+        if (_speaker.Volume is not { } volume) return null;
+        var level = LevelToChange(volume);
+        return (level == 0) == muted ? level : ToggleMute(level);
     }
 
     private void CreateTrayIcon()
@@ -409,10 +424,7 @@ public partial class App : Application
     private void OnWheel(int notch)
     {
         if (_exiting || _speaker.State != SpeakerState.Connected || _speaker.Volume is not { } volume) return;
-        var now = Environment.TickCount64;
-        // While notches follow each other, count from the last one, not from the speaker's
-        // reply, which lags behind.
-        var from = now - _wheelAt < 1500 ? _wheelTarget : volume.Current;
+        var from = LevelToChange(volume);
         var highest = Math.Min(volume.Max, _settings.EffectiveVolumeLimit ?? volume.Max);
         int target;
         if (notch > 0)
@@ -426,7 +438,7 @@ public partial class App : Application
         }
         if (target == from) return;
         _wheelTarget = target;
-        _wheelAt = now;
+        _wheelAt = Environment.TickCount64;
         _speaker.RequestVolume(target);
         SetTrayText(target.ToString(), dimmed: false);
     }
@@ -492,17 +504,18 @@ public partial class App : Application
             null, Timeout.Infinite, executeOnlyOnce: true);
     }
 
-    private static void Signal(string name)
+    /// <summary>False when no copy listens: the running one is too old to, or is just exiting.</summary>
+    private static bool Signal(string name)
     {
-        try
-        {
-            using var handle = EventWaitHandle.OpenExisting(name);
-            handle.Set();
-        }
-        catch (WaitHandleCannotBeOpenedException)
-        {
-            // The running copy is too old to listen, or is just exiting.
-        }
+        if (!EventWaitHandle.TryOpenExisting(name, out var handle)) return false;
+        using (handle) handle.Set();
+        return true;
+    }
+
+    private static void SignalWhenRunning(string name, TimeSpan limit)
+    {
+        var until = Environment.TickCount64 + (long)limit.TotalMilliseconds;
+        while (!Signal(name) && Environment.TickCount64 < until) Thread.Sleep(100);
     }
 
     /// <summary>The icon's pixel size for the display the taskbar is on, at its current scaling.</summary>
@@ -546,7 +559,7 @@ public partial class App : Application
         }
     }
 
-    private bool AutostartOn => _autostart ??= Autostart.IsEnabled;
+    private Autostart.State AutostartState => _autostart ??= Autostart.Current;
 
     private void UpdateTrayLanguage()
     {
@@ -579,17 +592,18 @@ public partial class App : Application
             SpeakerState.Connected or SpeakerState.Connecting => Strings.TrayTooltipConnecting(model),
             SpeakerState.Searching when _speaker.SwitchedOff => Strings.TrayTooltipTurnedOff(model),
             SpeakerState.Searching => _speaker.Detail is { } detail
-                ? Strings.TrayTooltipDetail(model, Trim(detail, 90))
+                ? Strings.TrayTooltipDetail(model, VolumeWindow.DescribeTitle(detail))
                 : Strings.TrayTooltipSearching(model),
             _ => Strings.TrayTooltipReleased(model),
         };
         _connectItem.IsChecked = _speaker.IsRunning;
         _powerItem.IsEnabled = state == SpeakerState.Connected && !_speaker.SwitchedOff;
-        _autostartItem.IsChecked = AutostartOn;
+        _autostartItem.IsChecked = AutostartState == Autostart.State.On;
+        _autostartItem.IsEnabled = AutostartState != Autostart.State.TurnedOffInWindows;
         if (_window is not null)
         {
             _window.Update(state, volume, model, _speaker.Detail, _speaker.SoundMode, _speaker.Equalizer,
-                _speaker.IsRunning, AutostartOn);
+                _speaker.IsRunning, AutostartState);
             _window.UpdateDiagnostics(_speaker.GetDiagnostics(), model, AppVersion);
         }
     }
@@ -598,8 +612,6 @@ public partial class App : Application
     private static string AppVersion { get; } =
         (typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             ?? typeof(App).Assembly.GetName().Version?.ToString() ?? "?").Split('+')[0];
-
-    private static string Trim(string text, int max) => text.Length <= max ? text : text[..(max - 1)] + "…";
 
     private VolumeWindow EnsureWindow()
     {
@@ -686,11 +698,13 @@ public partial class App : Application
         Refresh();
     }
 
-    private void ToggleAutostart() => SetAutostart(!Autostart.IsEnabled);
+    private void ToggleAutostart() => SetAutostart(Autostart.Current == Autostart.State.Off);
 
     private void SetAutostart(bool on)
     {
-        if (on != Autostart.IsEnabled) Autostart.Set(on);
+        // Turned off in Windows' own Startup apps: that choice is the user's to undo there.
+        var state = Autostart.Current;
+        if (state != Autostart.State.TurnedOffInWindows && on != (state == Autostart.State.On)) Autostart.Set(on);
         _autostart = null;
         Refresh();
     }
@@ -710,7 +724,7 @@ public partial class App : Application
             // StopAsync stops the loop at once; a Bluetooth reset already under way first turns
             // Bluetooth back on, so wait for that rather than leave it off.
             var stop = _speaker.StopAsync();
-            await stop.WaitAsync(TimeSpan.FromSeconds(_speaker.ResettingBluetooth ? 40 : 3));
+            await stop.WaitAsync(_speaker.ResettingBluetooth ? BluetoothAdapter.LongestReset : TimeSpan.FromSeconds(3));
         }
         catch (Exception ex)
         {
@@ -718,6 +732,30 @@ public partial class App : Application
         }
         _window?.CloseForExit();
         Exit();
+    }
+
+    /// <summary>
+    /// Debug aid and CI's smoke test ("--render-icons folder"): draws the icons, then the panel
+    /// and the settings in both languages, and exits; with 1 when something failed. Touches
+    /// neither a speaker nor the user's settings, and runs beside a running copy.
+    /// </summary>
+    private async void RenderSamples(string directory)
+    {
+        try
+        {
+            RenderIconSamples(directory);
+            foreach (var language in (string[])[Strings.LangEn, Strings.LangZh])
+            {
+                Strings.SetLanguage(language);
+                await VolumeWindow.RenderSamplesAsync(Path.Combine(directory, $"panel-{language}"), AppVersion);
+            }
+            Exit();
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"Rendering samples failed: {ex}");
+            Environment.Exit(1);
+        }
     }
 
     /// <summary>

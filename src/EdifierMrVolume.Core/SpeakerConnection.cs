@@ -1,6 +1,3 @@
-using System.Runtime.InteropServices.WindowsRuntime;
-using Windows.Devices.Bluetooth;
-using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
 
 namespace EdifierMrVolume.Core;
@@ -63,16 +60,43 @@ public sealed class SpeakerConnection : IAsyncDisposable
     /// <summary>Volume changes arriving this soon after our own request are its echo.</summary>
     private const long OwnChangeWindowMs = 1500;
 
+    /// <summary>
+    /// The waits the tests shorten: before asking an unanswered question again, for a reply, and
+    /// the step of the back-off between connections.
+    /// </summary>
+    internal sealed record Timing(TimeSpan AskAgain, TimeSpan Reply, TimeSpan RetryStep)
+    {
+        public static readonly Timing Normal = new(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(1500), TimeSpan.FromSeconds(2));
+    }
+
+    /// <summary>
+    /// How often a question is asked again when no answer came. Notifications aren't confirmed,
+    /// so a reply can get lost, and what is read once per connection would then be missing until
+    /// the next one.
+    /// </summary>
+    private const int AskAgainTimes = 3;
+
+    /// <summary>
+    /// After this many answers without a known control service, an address is left alone until the
+    /// next Start. Not after one: Windows' list might be incomplete once.
+    /// </summary>
+    private const int UnsupportedBeforeIgnore = 3;
+
+    private readonly ISpeakerTransport _transport;
+    private readonly Timing _timing;
     private readonly Action<string> _log;
     private readonly object _gate = new();
     private readonly SemaphoreSlim _kick = new(0);
     private readonly SemaphoreSlim _wake = new(0);
-    private readonly HashSet<ulong> _ignored = [];
     /// <summary>
-    /// A command waiting to be written, and who to tell whether the speaker answered it (false
-    /// too when the link went before it was sent).
+    /// A command waiting to be written, and who to tell whether the speaker took it (false too
+    /// when the link went before it was sent). <paramref name="ReadBack"/>: it reads a setting
+    /// just written; StateChanged follows even when the value is the old one, so the panel drops a
+    /// choice the speaker didn't take.
     /// </summary>
-    private readonly record struct QueuedCommand(byte[] Packet, TaskCompletionSource<bool>? Answered = null);
+    private readonly record struct QueuedCommand(byte[] Packet, TaskCompletionSource<bool>? Answered = null, bool ReadBack = false);
+
+    private static QueuedCommand ReadBack(byte query) => new(EdifierProtocol.BuildCommand(query), ReadBack: true);
 
     /// <summary>Commands waiting to be written (power saving); sent before the next poll.</summary>
     private readonly System.Collections.Concurrent.ConcurrentQueue<QueuedCommand> _outbox = new();
@@ -93,8 +117,11 @@ public sealed class SpeakerConnection : IAsyncDisposable
     /// <summary>The last loop started, still awaited by the next Start if it hasn't finished.</summary>
     private Task? _lastLoop;
     /// <summary>Set while a write waits for the speaker's reply to that command.</summary>
-    private TaskCompletionSource? _replyWaiter;
+    private TaskCompletionSource<byte[]>? _replyWaiter;
     private byte _replyCommand;
+    /// <summary>Commands the speaker has answered on this link.</summary>
+    private readonly HashSet<byte> _answered = [];
+    private bool _asking;
     /// <summary>This app switched the speakers off; say so until they come back.</summary>
     private volatile bool _switchedOff;
     private CancellationTokenSource? _cts;
@@ -113,18 +140,20 @@ public sealed class SpeakerConnection : IAsyncDisposable
     private int _connects;
 
     // Live link. Only the loop task creates and tears these down.
-    private BluetoothLEDevice? _device;
-    private GattSession? _session;
-    private GattDeviceService? _service;
-    private GattCharacteristic? _notify;
-    private GattCharacteristic? _write;
-    private GattWriteOption _writeOption;
+    private volatile ISpeakerLink? _link;
     private volatile bool _linkSuspect;
     private volatile bool _linkLost;
     private long _suspectSince;
     private long _lastRxTicks;
 
-    public SpeakerConnection(Action<string>? log = null) => _log = log ?? (_ => { });
+    public SpeakerConnection(Action<string>? log = null) : this(new BluetoothTransport(), Timing.Normal, log) { }
+
+    internal SpeakerConnection(ISpeakerTransport transport, Timing timing, Action<string>? log = null)
+    {
+        _transport = transport;
+        _timing = timing;
+        _log = log ?? (_ => { });
+    }
 
     public event EventHandler? StateChanged;
     public event EventHandler<VolumeChange>? VolumeChanged;
@@ -197,12 +226,30 @@ public sealed class SpeakerConnection : IAsyncDisposable
     /// <summary>Switches power saving on or off, then reads it back.</summary>
     public bool RequestPowerSaving(bool on)
     {
-        if (PowerSaving is null || State != SpeakerState.Connected) return false;
-        _outbox.Enqueue(new(EdifierProtocol.SetPowerSaving(on)));
-        _outbox.Enqueue(new(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetPowerSaving)));
-        Kick();
+        lock (_gate)
+        {
+            if (_powerSaving is null || _state != SpeakerState.Connected) return false;
+            Enqueue(new(EdifierProtocol.SetPowerSaving(on)), ReadBack(EdifierProtocol.CmdGetPowerSaving));
+        }
         return true;
     }
+
+    /// <summary>
+    /// Queues commands. Call it inside the same lock as the check that the speaker is connected:
+    /// <see cref="ForgetSpeaker"/> clears the values under that lock and empties the queue after
+    /// it, so nothing can slip in between and wait, unanswered, for the next link.
+    /// </summary>
+    private void Enqueue(params ReadOnlySpan<QueuedCommand> commands)
+    {
+        foreach (var command in commands) _outbox.Enqueue(command);
+        Kick();
+    }
+
+    /// <summary>
+    /// Connected, and some of what is read once per connection hasn't been answered yet but may
+    /// still be: too early to say that the speaker doesn't have it.
+    /// </summary>
+    public bool StillAsking { get { lock (_gate) return _asking; } }
 
     /// <summary>
     /// Which features the speaker reported (0xD8), or null when it hasn't answered or the answer
@@ -218,46 +265,66 @@ public sealed class SpeakerConnection : IAsyncDisposable
 
     public bool RequestPromptTone(bool enabled)
     {
-        if (PromptTone is not { } current || Capabilities is not { SupportsPromptTone: true }
-            || State != SpeakerState.Connected) return false;
-        _outbox.Enqueue(new(EdifierProtocol.SetPromptTone(current.Group, enabled)));
-        _outbox.Enqueue(new(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetPromptTone)));
-        Kick();
+        lock (_gate)
+        {
+            if (_promptTone is not { } current || _capabilities is not { SupportsPromptTone: true }
+                || _state != SpeakerState.Connected) return false;
+            Enqueue(new(EdifierProtocol.SetPromptTone(current.Group, enabled)), ReadBack(EdifierProtocol.CmdGetPromptTone));
+        }
         return true;
     }
 
     public bool RequestHdAudioCodec(byte mode)
     {
-        if (HdAudioCodec is not { } current || Capabilities is not { SupportsHdAudioCodec: true }
-            || mode > 2 || State != SpeakerState.Connected) return false;
-        _outbox.Enqueue(new(EdifierProtocol.SetHdAudioCodec(current.Group, mode)));
-        _outbox.Enqueue(new(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetHdAudioCodec)));
-        Kick();
+        lock (_gate)
+        {
+            if (_hdAudioCodec is not { } current || _capabilities is not { SupportsHdAudioCodec: true } caps
+                || mode > 2 || _state != SpeakerState.Connected) return false;
+            Enqueue(new(EdifierProtocol.SetHdAudioCodec(current.Group, mode)), ReadBack(EdifierProtocol.CmdGetHdAudioCodec));
+            // What is decoded may follow from this setting.
+            if (caps.SupportsHiRes) Enqueue(new QueuedCommand(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetAudioDecoding)));
+        }
         return true;
     }
 
     public bool RequestAudioChannel(byte channel)
     {
-        if (AudioChannel is not { } current || Capabilities is not { SupportsAudioChannel: true }
-            || !EdifierProtocol.IsAudioChannel(channel) || State != SpeakerState.Connected) return false;
-        _outbox.Enqueue(new(EdifierProtocol.SetAudioChannel(current.Group, channel)));
-        _outbox.Enqueue(new(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetAudioChannel)));
-        Kick();
+        lock (_gate)
+        {
+            if (_audioChannel is not { } current || _capabilities is not { SupportsAudioChannel: true }
+                || !EdifierProtocol.IsAudioChannel(channel) || _state != SpeakerState.Connected) return false;
+            Enqueue(new(EdifierProtocol.SetAudioChannel(current.Group, channel)), ReadBack(EdifierProtocol.CmdGetAudioChannel));
+        }
         return true;
     }
 
     /// <summary>
-    /// Sets the Bluetooth name. True only once the speaker has acknowledged it; false when it
+    /// Asks again what the speaker is decoding, if it reports that: it changes with what is
+    /// played, so what was read on connecting may be old.
+    /// </summary>
+    public void RefreshAudioDecoding()
+    {
+        lock (_gate)
+        {
+            if (_capabilities is not { SupportsHiRes: true } || _state != SpeakerState.Connected) return;
+            Enqueue(new QueuedCommand(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetAudioDecoding)));
+        }
+    }
+
+    /// <summary>
+    /// Sets the Bluetooth name. True only once the speaker has said it took it; false when it
     /// doesn't, can't, or the link goes first.
     /// </summary>
     public Task<bool> SetModelNameAsync(string name)
     {
-        if (Capabilities is not { SupportsBtNameSet: true } || State != SpeakerState.Connected) return Task.FromResult(false);
-        var answered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _outbox.Enqueue(new(EdifierProtocol.SetModelName(name), answered));
-        _outbox.Enqueue(new(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetModelName)));
-        Kick();
-        return answered.Task;
+        var packet = EdifierProtocol.SetModelName(name);
+        lock (_gate)
+        {
+            if (_capabilities is not { SupportsBtNameSet: true } || _state != SpeakerState.Connected) return Task.FromResult(false);
+            var answered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Enqueue(new(packet, answered), new(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetModelName)));
+            return answered.Task;
+        }
     }
 
     /// <summary>Drops commands meant for a link that's gone, and says they weren't answered.</summary>
@@ -276,12 +343,11 @@ public sealed class SpeakerConnection : IAsyncDisposable
     /// </summary>
     public async Task<bool> PowerOffAsync(TimeSpan timeout)
     {
-        var write = _write;
-        if (write is null || State != SpeakerState.Connected) return false;
+        if (_link is not { } link || State != SpeakerState.Connected) return false;
         try
         {
-            var status = await write.WriteValueAsync(EdifierProtocol.PowerOff().AsBuffer(), _writeOption)
-                .AsTask().WaitAsync(timeout).ConfigureAwait(false);
+            var status = await link.WriteAsync(EdifierProtocol.PowerOff(), CancellationToken.None)
+                .WaitAsync(timeout).ConfigureAwait(false);
             _log($"Power off sent: {status}.");
             if (status != GattCommunicationStatus.Success) return false;
             // The speaker doesn't answer and the link goes; drop it now instead of waiting for
@@ -422,18 +488,26 @@ public sealed class SpeakerConnection : IAsyncDisposable
         // Failed connections in a row to a speaker that was found each time: the adapter may be stuck.
         var stuckConnects = 0;
         var recovery = new AdapterRecovery(DateTimeOffset.Now);
+        // Edifier devices without a known control service: how often each has answered so.
+        var unsupported = new Dictionary<ulong, int>();
+        // What to show while looking for the speaker.
+        string? SearchDetail() => _switchedOff ? SwitchedOffHint
+            : failures == 0 ? null
+            : recovery.Suspect ? AdapterHint
+            : Detail;
         while (!ct.IsCancellationRequested)
         {
             var found = false;
             var linked = false;
             try
             {
-                SetState(SpeakerState.Searching, _switchedOff ? SwitchedOffHint : failures == 0 ? null : Detail);
+                SetState(SpeakerState.Searching, SearchDetail());
                 ulong address;
                 // After 15 s without finding it, say what to check.
                 using (new Timer(_ => SetHintIfStillSearching(), null, TimeSpan.FromSeconds(15), Timeout.InfiniteTimeSpan))
                 {
-                    address = await FindAsync(_ignored.ToHashSet(), ct).ConfigureAwait(false);
+                    var ignored = unsupported.Where(u => u.Value >= UnsupportedBeforeIgnore).Select(u => u.Key).ToHashSet();
+                    address = await _transport.FindAsync(ignored, ct).ConfigureAwait(false);
                 }
                 found = true;
                 _log($"Found an Edifier control interface at {FormatAddress(address)}.");
@@ -444,10 +518,13 @@ public sealed class SpeakerConnection : IAsyncDisposable
                 }
                 catch (UnsupportedSpeakerException)
                 {
-                    // Some other Edifier BLE device; don't keep reconnecting to it this session.
-                    _ignored.Add(address);
+                    // Some other Edifier BLE device, most likely: don't keep reconnecting to it. It
+                    // did answer, so the adapter isn't the problem.
+                    unsupported[address] = unsupported.GetValueOrDefault(address) + 1;
+                    found = false;
                     throw;
                 }
+                unsupported.Remove(address);
                 failures = 0;
                 stuckConnects = 0;
                 linked = true;
@@ -480,7 +557,10 @@ public sealed class SpeakerConnection : IAsyncDisposable
             }
             finally
             {
-                await TearDownAsync().ConfigureAwait(false);
+                ForgetSpeaker();
+                // Say so now: closing the link and the wait below take seconds.
+                if (!ct.IsCancellationRequested) SetState(SpeakerState.Searching, SearchDetail());
+                await CloseLinkAsync().ConfigureAwait(false);
             }
 
             if (ct.IsCancellationRequested) break;
@@ -494,7 +574,7 @@ public sealed class SpeakerConnection : IAsyncDisposable
                 failures = 0;
                 stuckConnects = 0;
             }
-            var delay = TimeSpan.FromSeconds(Math.Min(30, 2 * Math.Max(1, failures)));
+            var delay = _timing.RetryStep * Math.Clamp(failures, 1, 15);
             try
             {
                 if (await _wake.WaitAsync(delay, ct).ConfigureAwait(false))
@@ -558,42 +638,6 @@ public sealed class SpeakerConnection : IAsyncDisposable
     /// </summary>
     public bool ResettingBluetooth => Volatile.Read(ref _resettingBluetooth) != 0;
 
-    private static async Task<ulong> FindAsync(IReadOnlySet<ulong> ignored, CancellationToken ct)
-    {
-        var found = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
-        watcher.Received += (_, args) =>
-        {
-            if (ignored.Contains(args.BluetoothAddress)) return;
-            var adv = args.Advertisement;
-            if (EdifierProtocol.IsControlAdvertisement(
-                    adv.ServiceUuids, adv.LocalName, adv.ManufacturerData.Select(m => m.CompanyId)))
-            {
-                found.TrySetResult(args.BluetoothAddress);
-            }
-        };
-        watcher.Stopped += (_, args) =>
-        {
-            if (args.Error != BluetoothError.Success)
-            {
-                found.TrySetException(new InvalidOperationException(args.Error == BluetoothError.RadioNotAvailable
-                    ? "Bluetooth is off or no adapter is available."
-                    : $"Bluetooth scan stopped ({args.Error})."));
-            }
-        };
-
-        using var registration = ct.Register(() => found.TrySetCanceled(ct));
-        watcher.Start();
-        try
-        {
-            return await found.Task.ConfigureAwait(false);
-        }
-        finally
-        {
-            watcher.Stop();
-        }
-    }
-
     private async Task ConnectAsync(ulong address, CancellationToken ct)
     {
         _linkLost = false;
@@ -601,56 +645,18 @@ public sealed class SpeakerConnection : IAsyncDisposable
         // A request made before this link existed is stale; don't apply it now.
         Interlocked.Exchange(ref _pendingSet, -1);
         DropQueued();
-
-        _device = await BluetoothLEDevice.FromBluetoothAddressAsync(address).AsTask(ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException("Windows could not open the speaker.");
-        _device.ConnectionStatusChanged += OnConnectionStatusChanged;
-
-        // Keep the link up while we hold it, instead of letting Windows drop idle connections.
-        _session = await GattSession.FromDeviceIdAsync(_device.BluetoothDeviceId).AsTask(ct).ConfigureAwait(false);
-        _session.MaintainConnection = true;
-
-        // One lookup, then pick the first service that belongs to a known model.
-        var services = await _device.GetGattServicesAsync(BluetoothCacheMode.Uncached).AsTask(ct).ConfigureAwait(false);
-        if (services.Status == GattCommunicationStatus.Unreachable)
-            throw new InvalidOperationException("The speaker is out of reach, or another device holds its control link.");
-        if (services.Status != GattCommunicationStatus.Success)
-            throw new InvalidOperationException($"Could not read the speaker's services ({services.Status}).");
-        foreach (var service in services.Services)
+        lock (_gate)
         {
-            if (_service is null && EdifierProtocol.ModelForService(service.Uuid) is { } model)
-            {
-                _service = service;
-                ModelName = model.Name;
-            }
-            else
-            {
-                service.Dispose();
-            }
+            _answered.Clear();
+            _asking = true;
         }
-        if (_service is null) throw new UnsupportedSpeakerException("This Edifier device has no supported MR control service.");
 
-        _notify = await GetCharacteristicAsync(_service, EdifierProtocol.NotifyCharacteristic, ct).ConfigureAwait(false);
-        _write = await GetCharacteristicAsync(_service, EdifierProtocol.WriteCharacteristic, ct).ConfigureAwait(false);
-        _writeOption = _write.CharacteristicProperties.HasFlag(GattCharacteristicProperties.WriteWithoutResponse)
-            ? GattWriteOption.WriteWithoutResponse
-            : GattWriteOption.WriteWithResponse;
-
-        _notify.ValueChanged += OnNotification;
-        var subscribed = await _notify.WriteClientCharacteristicConfigurationDescriptorAsync(
-            GattClientCharacteristicConfigurationDescriptorValue.Notify).AsTask(ct).ConfigureAwait(false);
-        if (subscribed != GattCommunicationStatus.Success)
-            throw new InvalidOperationException($"Could not subscribe to speaker updates ({subscribed}).");
-
-        _log($"Connected to {ModelName} ({FormatAddress(address)}), write mode {_writeOption}.");
-    }
-
-    private static async Task<GattCharacteristic> GetCharacteristicAsync(GattDeviceService service, Guid uuid, CancellationToken ct)
-    {
-        var result = await service.GetCharacteristicsForUuidAsync(uuid, BluetoothCacheMode.Uncached).AsTask(ct).ConfigureAwait(false);
-        if (result.Status != GattCommunicationStatus.Success || result.Characteristics.Count == 0)
-            throw new InvalidOperationException($"Control characteristic {uuid} not available ({result.Status}).");
-        return result.Characteristics[0];
+        var link = _link = _transport.CreateLink();
+        link.Received += OnReceived;
+        link.StatusChanged += OnLinkStatusChanged;
+        await link.OpenAsync(address, ct).ConfigureAwait(false);
+        ModelName = link.ModelName;
+        _log($"Connected to {ModelName} ({FormatAddress(address)}), write mode {link.WriteMode}.");
     }
 
     /// <summary>Runs while connected: listens, sends pending requests and asks now and then.</summary>
@@ -659,7 +665,8 @@ public sealed class SpeakerConnection : IAsyncDisposable
         Interlocked.Exchange(ref _lastRxTicks, Environment.TickCount64);
         var nextPoll = 0L;
         var nextModePoll = 0L;
-        var askedForInfo = false;
+        var nextAsk = 0L;
+        var asked = 0;
         var askedForFeatures = false;
         while (!ct.IsCancellationRequested)
         {
@@ -671,7 +678,7 @@ public sealed class SpeakerConnection : IAsyncDisposable
             if (_linkSuspect)
             {
                 // Windows said "disconnected". Believe it only if it lasts.
-                if (_device?.ConnectionStatus == BluetoothConnectionStatus.Connected)
+                if (_link is { IsUp: true })
                 {
                     _linkSuspect = false;
                     _log("Windows briefly reported the link as down; it is still up.");
@@ -688,7 +695,7 @@ public sealed class SpeakerConnection : IAsyncDisposable
                 }
             }
 
-            var wait = Math.Min(nextPoll, nextModePoll) - Environment.TickCount64;
+            var wait = Math.Min(nextAsk, Math.Min(nextPoll, nextModePoll)) - Environment.TickCount64;
             if (wait > 0) await _kick.WaitAsync(TimeSpan.FromMilliseconds(wait), ct).ConfigureAwait(false);
             if (ct.IsCancellationRequested || _linkSuspect) continue;
 
@@ -710,11 +717,14 @@ public sealed class SpeakerConnection : IAsyncDisposable
                 try
                 {
                     answered = await WriteAndWaitAsync(queued.Packet, ct).ConfigureAwait(false);
+                    // Reading a setting back is harmless, so a lost reply gets a second chance.
+                    if (!answered && queued.ReadBack) await WriteAndWaitAsync(queued.Packet, ct).ConfigureAwait(false);
                 }
                 finally
                 {
                     queued.Answered?.TrySetResult(answered); // also when the link goes meanwhile
                 }
+                if (queued.ReadBack) StateChanged?.Invoke(this, EventArgs.Empty);
                 nextModePoll = Environment.TickCount64 + 400; // read the result back soon
             }
 
@@ -742,7 +752,8 @@ public sealed class SpeakerConnection : IAsyncDisposable
                 }
                 else
                 {
-                    _log(forTuning ? "Room tuning: no ack." : "Sound mode: no ack.");
+                    _log(forTuning ? "Room tuning: not confirmed." : "Sound mode: not confirmed.");
+                    Enqueue(ReadBack(EdifierProtocol.CmdGetSoundMode));
                 }
                 nextModePoll = Environment.TickCount64 + 400; // read the result back soon
                 continue;
@@ -754,11 +765,24 @@ public sealed class SpeakerConnection : IAsyncDisposable
                 continue;
             }
 
-            if (!askedForInfo)
+            // What is read once per connection, and again what got no answer (see AskAgainTimes).
+            if (Environment.TickCount64 >= nextAsk)
             {
-                askedForInfo = true;
-                foreach (var query in EdifierProtocol.ConnectQueries)
-                    await WriteAsync(EdifierProtocol.BuildCommand(query), ct).ConfigureAwait(false);
+                var unanswered = Unanswered();
+                if (unanswered.Count == 0 || asked > AskAgainTimes)
+                {
+                    nextAsk = long.MaxValue;
+                    if (unanswered.Count > 0) _log($"No answer to {string.Join(", ", unanswered.Select(q => $"0x{q:X2}"))}.");
+                    lock (_gate) _asking = false;
+                    StateChanged?.Invoke(this, EventArgs.Empty);
+                }
+                else
+                {
+                    asked++;
+                    foreach (var query in unanswered)
+                        await WriteAsync(EdifierProtocol.BuildCommand(query), ct).ConfigureAwait(false);
+                    nextAsk = Environment.TickCount64 + (long)_timing.AskAgain.TotalMilliseconds;
+                }
             }
 
             // Once the speaker has said which features it has (its 0xD8 reply wakes this loop), ask
@@ -769,6 +793,10 @@ public sealed class SpeakerConnection : IAsyncDisposable
                 askedForFeatures = true;
                 foreach (var query in EdifierProtocol.FeatureQueries(caps))
                     await WriteAsync(EdifierProtocol.BuildCommand(query), ct).ConfigureAwait(false);
+                // Their own turns, also when 0xD8 itself was answered late.
+                asked = 1;
+                lock (_gate) _asking = true;
+                nextAsk = Environment.TickCount64 + (long)_timing.AskAgain.TotalMilliseconds;
             }
 
             // The speaker pushes mode changes; this only catches a missed one.
@@ -789,6 +817,16 @@ public sealed class SpeakerConnection : IAsyncDisposable
         }
     }
 
+    /// <summary>What is read once per connection, for the features this speaker has, and has no answer yet.</summary>
+    private List<byte> Unanswered()
+    {
+        lock (_gate)
+        {
+            return EdifierProtocol.ConnectQueries.Concat(EdifierProtocol.FeatureQueries(_capabilities))
+                .Where(q => !_answered.Contains(q)).ToList();
+        }
+    }
+
     /// <summary>
     /// Writes the bands that differ from the current curve, one at a time (each waits for the
     /// speaker's ack), then reads the curve back.
@@ -796,6 +834,7 @@ public sealed class SpeakerConnection : IAsyncDisposable
     private async Task WriteEqualizerAsync(int[] steps, CancellationToken ct)
     {
         var written = 0;
+        var stopped = false;
         for (var band = 0; band < steps.Length; band++)
         {
             var current = Equalizer;
@@ -804,18 +843,17 @@ public sealed class SpeakerConnection : IAsyncDisposable
             if (current.Bands[band].Gain == gain) continue;
             if (!await WriteAndWaitAsync(EdifierProtocol.SetEqBand(current, band, gain), ct).ConfigureAwait(false))
             {
-                _log($"EQ: no ack for {current.Bands[band].Frequency} Hz.");
+                _log($"EQ: {current.Bands[band].Frequency} Hz not confirmed.");
+                stopped = true;
                 break;
             }
             written++;
             // Keep our copy current, so the next request compares against what the speaker has.
             lock (_gate) _eq = _eq?.WithGain(band, gain);
         }
-        if (written > 0)
-        {
-            _log($"EQ: {written} band(s) set.");
-            await WriteAsync(EdifierProtocol.BuildCommand(EdifierProtocol.CmdGetEq), ct).ConfigureAwait(false);
-        }
+        if (written > 0) _log($"EQ: {written} band(s) set.");
+        // Also after a stop: the band may have changed and only its reply got lost.
+        if (written > 0 || stopped) Enqueue(ReadBack(EdifierProtocol.CmdGetEq));
     }
 
     /// <summary>
@@ -830,10 +868,13 @@ public sealed class SpeakerConnection : IAsyncDisposable
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Writes a command and waits (up to 1.5 s) for the speaker's reply to it.</summary>
+    /// <summary>
+    /// Writes a command and waits (up to 1.5 s) for the speaker's reply to it. False when none
+    /// comes, or when it says the speaker didn't take the command.
+    /// </summary>
     private async Task<bool> WriteAndWaitAsync(byte[] packet, CancellationToken ct)
     {
-        var waiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiter = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
         {
             _replyCommand = packet[2];
@@ -842,8 +883,8 @@ public sealed class SpeakerConnection : IAsyncDisposable
         try
         {
             await WriteAsync(packet, ct).ConfigureAwait(false);
-            await waiter.Task.WaitAsync(TimeSpan.FromMilliseconds(1500), ct).ConfigureAwait(false);
-            return true;
+            var reply = await waiter.Task.WaitAsync(_timing.Reply, ct).ConfigureAwait(false);
+            return !EdifierProtocol.IsRefusal(packet[2], reply);
         }
         catch (TimeoutException)
         {
@@ -869,8 +910,7 @@ public sealed class SpeakerConnection : IAsyncDisposable
         GattCommunicationStatus status;
         try
         {
-            status = await _write!.WriteValueAsync(packet.AsBuffer(), _writeOption).AsTask(ct)
-                .WaitAsync(WriteTimeout, ct).ConfigureAwait(false);
+            status = await _link!.WriteAsync(packet, ct).WaitAsync(WriteTimeout, ct).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
@@ -881,143 +921,149 @@ public sealed class SpeakerConnection : IAsyncDisposable
             throw new IOException($"Write to speaker failed ({status}).");
     }
 
-    private void OnNotification(GattCharacteristic sender, GattValueChangedEventArgs args)
+    private void OnReceived(byte[] data)
     {
         Interlocked.Exchange(ref _lastRxTicks, Environment.TickCount64);
-        foreach (var frame in EdifierProtocol.ParseFrames(args.CharacteristicValue.ToArray()))
+        foreach (var frame in EdifierProtocol.ParseFrames(data))
         {
-            TaskCompletionSource? waiter = null;
+            Handle(frame);
+            // After the value is stored: whoever waits for the reply reads it next.
+            TaskCompletionSource<byte[]>? waiter = null;
             lock (_gate)
             {
-                if (_replyWaiter is not null && frame.ChecksumOk && frame.Command == _replyCommand) waiter = _replyWaiter;
+                if (!frame.ChecksumOk) continue;
+                _answered.Add(frame.Command);
+                if (_replyWaiter is not null && frame.Command == _replyCommand) waiter = _replyWaiter;
             }
-            waiter?.TrySetResult();
-
-            if (EdifierProtocol.TryDecodeVolume(frame, out var level))
-            {
-                VolumeLevel? previous;
-                lock (_gate)
-                {
-                    previous = _volume;
-                    _volume = level;
-                }
-                if (previous == level) continue;
-                var ownEcho = Environment.TickCount64 - Interlocked.Read(ref _lastSetAt) < OwnChangeWindowMs;
-                VolumeChanged?.Invoke(this, new VolumeChange(level,
-                    FromSpeaker: previous is not null && !ownEcho,
-                    IsFirstReading: previous is null));
-            }
-            else if (EdifierProtocol.TryDecodeSoundMode(frame, out var sound))
-            {
-                bool changed;
-                lock (_gate)
-                {
-                    changed = _sound is null || !_sound.Equals(sound);
-                    _sound = sound;
-                }
-                if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
-            }
-            else if (EdifierProtocol.TryDecodeEq(frame, out var eq))
-            {
-                bool changed;
-                lock (_gate)
-                {
-                    changed = _eq is null || !_eq.Equals(eq);
-                    _eq = eq;
-                }
-                if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
-            }
-            else if (EdifierProtocol.TryDecodePowerSaving(frame, out var powerSaving))
-            {
-                bool changed;
-                lock (_gate)
-                {
-                    changed = _powerSaving != powerSaving;
-                    _powerSaving = powerSaving;
-                }
-                if (changed)
-                {
-                    _log($"Power saving: {(powerSaving ? "on" : "off")}.");
-                    StateChanged?.Invoke(this, EventArgs.Empty);
-                }
-            }
-            else if (EdifierProtocol.TryDecodeFirmware(frame, out var firmware))
-            {
-                lock (_gate) _firmware = firmware;
-                StateChanged?.Invoke(this, EventArgs.Empty);
-            }
-            else if (EdifierProtocol.TryDecodeModelName(frame, out var name))
-            {
-                lock (_gate) _deviceName = name;
-                StateChanged?.Invoke(this, EventArgs.Empty);
-            }
-            else if (EdifierProtocol.TryDecodeCapabilities(frame, out var caps))
-            {
-                lock (_gate) _capabilities = caps;
-                Kick(); // the loop asks for the features just reported
-                StateChanged?.Invoke(this, EventArgs.Empty);
-            }
-            else if (EdifierProtocol.TryDecodePromptTone(frame, out var promptTone))
-            {
-                bool changed;
-                lock (_gate)
-                {
-                    changed = _promptTone != promptTone;
-                    _promptTone = promptTone;
-                }
-                if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
-            }
-            else if (EdifierProtocol.TryDecodeHdAudioCodec(frame, out var codec))
-            {
-                bool changed;
-                lock (_gate)
-                {
-                    changed = _hdAudioCodec != codec;
-                    _hdAudioCodec = codec;
-                }
-                if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
-            }
-            else if (EdifierProtocol.TryDecodeAudioChannel(frame, out var channel))
-            {
-                bool changed;
-                lock (_gate)
-                {
-                    changed = _audioChannel != channel;
-                    _audioChannel = channel;
-                }
-                if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
-            }
-            else if (EdifierProtocol.TryDecodeAudioDecoding(frame, out var decoding))
-            {
-                bool changed;
-                lock (_gate)
-                {
-                    changed = _audioDecoding != decoding;
-                    _audioDecoding = decoding;
-                }
-                if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
-            }
+            waiter?.TrySetResult(frame.Payload);
         }
     }
 
-    private void OnConnectionStatusChanged(BluetoothLEDevice sender, object args)
+    private void Handle(Frame frame)
     {
-        if (sender.ConnectionStatus == BluetoothConnectionStatus.Disconnected)
+        if (EdifierProtocol.TryDecodeVolume(frame, out var level))
         {
-            Interlocked.Exchange(ref _suspectSince, Environment.TickCount64);
-            _linkSuspect = true;
+            VolumeLevel? previous;
+            lock (_gate)
+            {
+                previous = _volume;
+                _volume = level;
+            }
+            if (previous == level) return;
+            var ownEcho = Environment.TickCount64 - Interlocked.Read(ref _lastSetAt) < OwnChangeWindowMs;
+            VolumeChanged?.Invoke(this, new VolumeChange(level,
+                FromSpeaker: previous is not null && !ownEcho,
+                IsFirstReading: previous is null));
         }
-        else
+        else if (EdifierProtocol.TryDecodeSoundMode(frame, out var sound))
         {
-            _linkSuspect = false;
+            bool changed;
+            lock (_gate)
+            {
+                changed = _sound is null || !_sound.Equals(sound);
+                _sound = sound;
+            }
+            if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
         }
+        else if (EdifierProtocol.TryDecodeEq(frame, out var eq))
+        {
+            bool changed;
+            lock (_gate)
+            {
+                changed = _eq is null || !_eq.Equals(eq);
+                _eq = eq;
+            }
+            if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+        else if (EdifierProtocol.TryDecodePowerSaving(frame, out var powerSaving))
+        {
+            bool changed;
+            lock (_gate)
+            {
+                changed = _powerSaving != powerSaving;
+                _powerSaving = powerSaving;
+            }
+            if (changed)
+            {
+                _log($"Power saving: {(powerSaving ? "on" : "off")}.");
+                StateChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+        else if (EdifierProtocol.TryDecodeFirmware(frame, out var firmware))
+        {
+            lock (_gate) _firmware = firmware;
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+        else if (EdifierProtocol.TryDecodeModelName(frame, out var name))
+        {
+            lock (_gate) _deviceName = name;
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+        else if (EdifierProtocol.TryDecodeCapabilities(frame, out var caps))
+        {
+            lock (_gate) _capabilities = caps;
+            Kick(); // the loop asks for the features just reported
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+        else if (EdifierProtocol.TryDecodePromptTone(frame, out var promptTone))
+        {
+            bool changed;
+            lock (_gate)
+            {
+                changed = _promptTone != promptTone;
+                _promptTone = promptTone;
+            }
+            if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+        else if (EdifierProtocol.TryDecodeHdAudioCodec(frame, out var codec))
+        {
+            bool changed;
+            lock (_gate)
+            {
+                changed = _hdAudioCodec != codec;
+                _hdAudioCodec = codec;
+            }
+            if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+        else if (EdifierProtocol.TryDecodeAudioChannel(frame, out var channel))
+        {
+            bool changed;
+            lock (_gate)
+            {
+                changed = _audioChannel != channel;
+                _audioChannel = channel;
+            }
+            if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+        else if (EdifierProtocol.TryDecodeAudioDecoding(frame, out var decoding))
+        {
+            bool changed;
+            lock (_gate)
+            {
+                changed = _audioDecoding != decoding;
+                _audioDecoding = decoding;
+            }
+            if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void OnLinkStatusChanged(bool up)
+    {
+        if (!up) Interlocked.Exchange(ref _suspectSince, Environment.TickCount64);
+        _linkSuspect = !up;
         Kick();
     }
 
-    private async Task TearDownAsync()
+    /// <summary>The link is gone: drop what the speaker reported and what was waiting to be sent.</summary>
+    private void ForgetSpeaker()
     {
+        // First of all, so a last message can't bring a value back.
+        if (_link is { } link)
+        {
+            link.Received -= OnReceived;
+            link.StatusChanged -= OnLinkStatusChanged;
+        }
         Interlocked.Exchange(ref _pendingSet, -1);
-        DropQueued();
         Interlocked.Exchange(ref _pendingEq, null);
         Interlocked.Exchange(ref _pendingTuning, null);
         Interlocked.Exchange(ref _pendingMode, -1);
@@ -1034,39 +1080,17 @@ public sealed class SpeakerConnection : IAsyncDisposable
             _audioDecoding = null;
             _replyWaiter = null;
             _connectedSince = null;
+            _asking = false;
         }
+        // After the values: from here on nothing more is queued (see Enqueue).
+        DropQueued();
+    }
 
-        var notify = _notify;
-        if (notify is not null)
-        {
-            notify.ValueChanged -= OnNotification;
-            if (!_linkLost)
-            {
-                try
-                {
-                    await notify.WriteClientCharacteristicConfigurationDescriptorAsync(
-                            GattClientCharacteristicConfigurationDescriptorValue.None)
-                        .AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
-                }
-                catch
-                {
-                    // Best effort; the link is going away anyway.
-                }
-            }
-        }
-        if (_device is not null) _device.ConnectionStatusChanged -= OnConnectionStatusChanged;
-        _service?.Dispose();
-        if (_session is not null)
-        {
-            _session.MaintainConnection = false;
-            _session.Dispose();
-        }
-        _device?.Dispose();
-        _notify = null;
-        _write = null;
-        _service = null;
-        _session = null;
-        _device = null;
+    private async Task CloseLinkAsync()
+    {
+        if (_link is not { } link) return;
+        await link.CloseAsync(_linkLost).ConfigureAwait(false);
+        _link = null;
     }
 
     private void SetState(SpeakerState state, string? detail)

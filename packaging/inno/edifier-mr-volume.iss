@@ -7,6 +7,7 @@
 ;
 ; Silent: edifier-mr-volume-vX.Y.Z-win-x64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ;         [/TASKS="autostart" | /TASKS=""] [/NOLAUNCH] [/LOG="file"]
+;         Without /TASKS an upgrade keeps Start with Windows as it is.
 ; /NOLAUNCH skips starting the app after a silent install (used by CI).
 
 #ifndef AppVersion
@@ -96,6 +97,11 @@ Type: filesandordirs; Name: "{app}"
 [Code]
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  // How long a running copy gets to exit: it lets go of the speaker first.
+  ExitWaitMs = 45000;
+
+var
+  AutostartTicked: Boolean;
 
 function LaunchAfterSilentInstall: Boolean;
 var
@@ -107,16 +113,54 @@ begin
       Result := False;
 end;
 
-// True when a copy started from this install folder is running. "--exit" reaches any running
-// copy, so without this check installing or uninstalling here would also close a copy that
-// runs from somewhere else (Scoop, a portable zip). If Windows can't say, assume it is.
-function RunningFromHere: Boolean;
+function ParamGiven(Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if Pos(Name, Uppercase(ParamStr(I))) = 1 then
+      Result := True;
+end;
+
+// "Start with Windows" points at this copy.
+function AutostartIsOn: Boolean;
+var
+  Value: String;
+begin
+  Result := RegQueryStringValue(HKCU, RunKey, 'EdifierMrVolume', Value) and
+    (Pos(Lowercase(ExpandConstant('{app}\EdifierMrVolume.exe')), Lowercase(Value)) > 0);
+end;
+
+// An upgrade keeps "Start with Windows" as it is now: it may have been changed in the app since
+// the last install, whose tick Setup would otherwise repeat. Also called in a silent install.
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpSelectTasks) and not AutostartTicked then
+  begin
+    AutostartTicked := True; // once: coming back to the page keeps what was ticked there
+    if FileExists(ExpandConstant('{app}\EdifierMrVolume.exe')) and
+       not ParamGiven('/TASKS=') and not ParamGiven('/MERGETASKS=') then
+    begin
+      if AutostartIsOn then
+        WizardSelectTasks('autostart')
+      else
+        WizardSelectTasks('!autostart');
+      Log('Upgrade: Start with Windows stays as it is.');
+    end;
+  end;
+end;
+
+// Whether a copy started from this install folder is running: 1 yes, 0 no, -1 if Windows can't
+// say. "--exit" reaches any running copy, so without this check installing or uninstalling here
+// would also close a copy that runs from somewhere else (Scoop, a portable zip).
+function RunningFromHere: Integer;
 var
   Locator, Service, Processes, Process: Variant;
   I: Integer;
   AppDir, Path: String;
 begin
-  Result := False;
+  Result := 0;
   AppDir := Lowercase(AddBackslash(ExpandConstant('{app}')));
   try
     Locator := CreateOleObject('WbemScripting.SWbemLocator');
@@ -129,47 +173,59 @@ begin
       begin
         Path := Process.ExecutablePath;
         if Pos(AppDir, Lowercase(Path)) = 1 then
-          Result := True;
+          Result := 1;
       end;
     end;
   except
-    Log('Could not list running processes; asking any running copy to exit.');
-    Result := True;
+    Log('Could not list running processes.');
+    Result := -1;
   end;
 end;
 
 // Asks a running copy installed here to exit cleanly ("--exit" signals it and returns at
-// once), then gives it a few seconds to let go of the speaker and its files.
-procedure CloseRunningApp;
+// once) and waits until it is gone. False if it is still there after ExitWaitMs.
+function CloseRunningApp: Boolean;
 var
   Exe: String;
-  ResultCode: Integer;
+  ResultCode, Running, Waited: Integer;
 begin
+  Result := True;
   Exe := ExpandConstant('{app}\EdifierMrVolume.exe');
-  if FileExists(Exe) and RunningFromHere then
+  if not FileExists(Exe) then
+    Exit;
+  Running := RunningFromHere;
+  if Running = 0 then
+    Exit;
+  Log('Asking the running app to exit: ' + Exe + ' --exit');
+  Exec(Exe, '--exit', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Waited := 0;
+  while (Running = 1) and (Waited < ExitWaitMs) do
   begin
-    Log('Asking the running app to exit: ' + Exe + ' --exit');
-    Exec(Exe, '--exit', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Sleep(3000);
+    Sleep(500);
+    Waited := Waited + 500;
+    Running := RunningFromHere;
   end;
+  if Running = -1 then
+    Sleep(3000); // can't see it go: give it the time it normally needs
+  Result := Running <> 1;
 end;
 
+// Before anything is deleted or copied: with the app still running, only part of it could be.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  CloseRunningApp;
-  Result := '';
+  if CloseRunningApp then
+    Result := ''
+  else
+    Result := 'Edifier MR Volume is still running, so nothing was changed. Choose Exit in the menu of its number in the notification area, then run Setup again.';
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var
-  Value: String;
 begin
   if CurUninstallStep = usUninstall then
   begin
     CloseRunningApp;
     // Remove "Start with Windows" only when it points at this copy.
-    if RegQueryStringValue(HKCU, RunKey, 'EdifierMrVolume', Value) and
-       (Pos(Lowercase(ExpandConstant('{app}\EdifierMrVolume.exe')), Lowercase(Value)) > 0) then
+    if AutostartIsOn then
       RegDeleteValue(HKCU, RunKey, 'EdifierMrVolume');
   end;
 end;

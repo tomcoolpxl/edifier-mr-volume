@@ -283,6 +283,14 @@ public static class EdifierProtocol
         return BuildCommand(CmdSetVolume, [clamped]);
     }
 
+    /// <summary>
+    /// True when a reply says that the speaker didn't take the command. The commands that set the
+    /// sound mode, an EQ band or the Bluetooth name are answered with one byte, 01 when it worked
+    /// (seen on an MR4.5). Other commands answer with a value, so nothing can be read from theirs.
+    /// </summary>
+    public static bool IsRefusal(byte command, byte[] reply) =>
+        command is CmdSetSoundMode or CmdSetEqBand or CmdSetModelName && reply is [not 0x01];
+
     /// <summary>Splits one BLE notification into frames. Stops at the first malformed byte.</summary>
     public static IReadOnlyList<Frame> ParseFrames(ReadOnlySpan<byte> data)
     {

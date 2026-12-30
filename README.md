@@ -177,7 +177,7 @@ a few seconds. If it stays stuck, unplug the adapter and plug it back in.
 ## Build and contribute
 
 You need the .NET 11 SDK, and Visual Studio's "Desktop development with C++" workload to publish. The
-app targets .NET 10 and uses WinUI 3 (Windows App SDK 2.6) and
+app targets .NET 10 and uses WinUI 3 (Windows App SDK 2) and
 [H.NotifyIcon](https://github.com/HavenDV/H.NotifyIcon).
 
 ```powershell

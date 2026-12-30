@@ -14,8 +14,8 @@ namespace EdifierMrVolume;
 /// <summary>The main view: volume, mute, sound mode, connection messages and power.</summary>
 public sealed partial class VolumeWindow
 {
-    public void Update(SpeakerState state, VolumeLevel? volume, string model, string? detail,
-        EdifierProtocol.SoundState? sound, EdifierProtocol.EqCurve? eq, bool running, bool autostart)
+    internal void Update(SpeakerState state, VolumeLevel? volume, string model, string? detail,
+        EdifierProtocol.SoundState? sound, EdifierProtocol.EqCurve? eq, bool running, Autostart.State autostart)
     {
         var connected = state == SpeakerState.Connected;
         UpdateSoundMode(connected ? sound : null);
@@ -109,6 +109,9 @@ public sealed partial class VolumeWindow
         button.Click += click;
         return button;
     }
+
+    /// <summary>What is wrong, in a few words, for the notification-area icon's tooltip.</summary>
+    internal static string DescribeTitle(string detail) => Describe(detail).Title;
 
     /// <summary>The connection's error texts, in plain words.</summary>
     private static BarContent Describe(string detail)

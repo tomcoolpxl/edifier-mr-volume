@@ -32,8 +32,14 @@ is no service, driver or background task.
   opens the control service, then sends queued writes and handles what the speaker pushes (every
   knob step and mode change). It asks the volume every 5 seconds to notice a dead link and the
   sound mode every 30 seconds. Features only some models have are asked for once the speaker's own
-  feature list (`0xD8`) reports them. When the link drops it reconnects, waiting 2 to 30 seconds
+  feature list (`0xD8`) reports them. What gets no answer is asked again after 3 seconds, at most
+  3 times, since a reply can get lost. A setting is read back after it is written, and
+  `StateChanged` follows also when the value stayed the same, so the panel never keeps showing a
+  choice the speaker didn't take. When the link drops it reconnects, waiting 2 to 30 seconds
   between tries. It raises `StateChanged` and `VolumeChanged` on its own thread.
+- **SpeakerLink** holds the Bluetooth calls behind two small interfaces: finding a speaker, and
+  one link to it. Each Windows call while connecting may take 60 seconds, then the attempt counts
+  as failed. The tests put a simulated speaker in its place, which can lose or refuse replies.
 - **BluetoothAdapter** and **AdapterRecovery** handle a PC adapter that stopped answering: it
   still sees the speaker, but connections fail. After 3 such failures in a row the loop reads
   Windows' System log (at most once a minute) for BTHUSB event 3, "the adapter did not respond",
@@ -41,7 +47,9 @@ is no service, driver or background task.
   loop turns Bluetooth off and on (Windows.Devices.Radios, no admin rights), at most every 30
   minutes. None of this runs while the speaker is connected.
 - **EqPresets** and **RoomPresets** hold the equalizer presets, the named bass choices of the
-  Acoustic tuning panel and the volume-limit rule.
+  Acoustic tuning panel and the volume-limit rule. EqPresets also tells an equalizer change that
+  stopped halfway (the bands are written one by one) from the user's own curve, so such a mix is
+  never saved.
 
 ## App
 
@@ -55,7 +63,8 @@ is no service, driver or background task.
   always use the English names.
 - **TrayIconRenderer** draws the number at the taskbar's pixel size.
 - **TrayWheel** handles the mouse wheel over the number; **OutsideClick** closes the panel on a
-  click outside it.
+  click outside it when Windows didn't make the panel the active window. When it is active,
+  Windows deactivates it on such a click, which closes it.
 - **Hotkeys** registers the keyboard shortcuts with Windows (RegisterHotKey) while the setting is
   on.
 - **Program** is the entry point. With `--mcp` it runs **McpRelay** instead of WinUI: a small
@@ -70,7 +79,8 @@ is no service, driver or background task.
   it hides itself. It is not shown over a game in exclusive full screen.
 - **PowerNotifications** turns the speakers off before sleep, if set, and reconnects after wake.
 - **AppSettings**, **Log** and **Autostart** keep `settings.json` and `log.txt` in
-  `%LOCALAPPDATA%\EdifierMrVolume` and the Start with Windows entry in the user's Run key.
+  `%LOCALAPPDATA%\EdifierMrVolume` and the Start with Windows entry in the user's Run key. If the
+  user turned the app off in Windows' own Startup apps, the setting says so and is disabled.
 - **ContainerEscape** restarts the app outside a packaged app's container, so its files land in
   the real `%LOCALAPPDATA%`.
 

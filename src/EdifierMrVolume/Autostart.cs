@@ -8,14 +8,28 @@ internal static class Autostart
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "EdifierMrVolume";
 
-    public static bool IsEnabled
+    /// <summary>
+    /// Where Windows keeps what the user turned off in Settings › Apps › Startup or Task Manager.
+    /// Not documented by Microsoft; an odd first byte means off, and no value means on.
+    /// </summary>
+    private const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+    public enum State { Off, On, TurnedOffInWindows }
+
+    /// <summary>Whether this copy starts at sign-in, and if not, whether Windows was told so.</summary>
+    public static State Current
     {
         get
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            return key?.GetValue(ValueName) is string command
+            var registered = key?.GetValue(ValueName) is string command
                 && Environment.ProcessPath is { } exe
                 && command.Contains(exe, StringComparison.OrdinalIgnoreCase);
+            if (!registered) return State.Off;
+            using var approved = Registry.CurrentUser.OpenSubKey(ApprovedKey);
+            return approved?.GetValue(ValueName) is byte[] { Length: > 0 } flags && (flags[0] & 1) != 0
+                ? State.TurnedOffInWindows
+                : State.On;
         }
     }
 

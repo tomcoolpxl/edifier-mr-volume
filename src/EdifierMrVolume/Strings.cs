@@ -76,6 +76,8 @@ internal static class Strings
     public static string BackToVolume => T("Back to volume", "返回音量控制");
     public static string Back => T("Back", "返回");
     public static string SettingsTitle => T("Settings", "设置");
+    public static string SwitchOn => T("On", "开");
+    public static string SwitchOff => T("Off", "关");
     public static string Mute => T("Mute", "静音");
     public static string SpeakerVolume => T("Speaker volume", "音箱音量");
 
@@ -173,6 +175,8 @@ internal static class Strings
     public static string EqDesc => T("Heard in Custom mode.", "在「自定义」音效模式下生效。");
     public static string EqBandsHeader => T("Bands", "频段微调");
     public static string EqBandsLocked => T("Choose Your curve to change them.", "选择「自定义曲线」后可拖动滑块微调各频段。");
+    /// <summary>In place of a choice, when the link went while a preset was being set.</summary>
+    public static string EqStoppedHalfway => T("Not finished, choose again", "未完成，请重新选择");
     public static string EqReset => T("Reset flat", "全部归零");
     public static string EqUndo => T("Undo", "撤销");
     public static string EqCut(string val) => T($"Cut {val}", $"衰减 {val}");
@@ -234,6 +238,8 @@ internal static class Strings
     public static string PowerSavingDesc => T("Standby after 15 minutes without sound.", "无音频输入 15 分钟后自动进入待机。");
     public static string PowerSavingKnobOnly => T("Not controllable over BLE on this model (set volume to 0 and double-press the knob).", "此型号暂不支持通过软件切换（请将音量旋至 0 后双击旋钮切换）。");
 
+    public static string PowerSavingUnknown => T("The speaker hasn't reported this setting.", "音箱尚未返回此设置。");
+
     // ── Speaker detail settings (MR5BT / ConneX V2) ───────────────
     public static string ChannelHeader => T("Audio channel", "声道配置");
     public static string ChannelDesc => T("Choose which side the main (powered) speaker stands on.", "根据主音箱摆放位置配置左右声道。");
@@ -277,6 +283,7 @@ internal static class Strings
     public static string ConnectHeader => T("Connect to speaker", "连接音箱");
     public static string ConnectDesc => T("Turn off to let the ConneX app connect.", "关闭后释放 BLE 控制权，以便手机 ConneX App 连接。");
     public static string AutostartHeader => T("Start with Windows", "开机自启动");
+    public static string AutostartBlocked => T("Turned off in Windows Settings › Apps › Startup. Turn it on there.", "已在 Windows「设置 › 应用 › 启动」中关闭，请在该处开启。");
 
     // ── MCP ───────────────────────────────────────────────────────
     public static string McpHeader => T("AI assistants (MCP)", "AI 助手 (MCP)");

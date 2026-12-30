@@ -35,6 +35,8 @@ public sealed partial class VolumeWindow
         AboutExpander.Description = Strings.AboutVersion(appVersion);
     }
 
+    private void DiagExpander_Expanded(object sender, EventArgs e) => _speaker.RefreshAudioDecoding();
+
     private string? _aboutIcon;
 
     /// <summary>

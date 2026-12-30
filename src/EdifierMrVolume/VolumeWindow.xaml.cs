@@ -168,11 +168,16 @@ public sealed partial class VolumeWindow : Window
 
     /// <summary>
     /// A click somewhere on screen while the panel is open: outside this app's windows (the
-    /// panel, its drop-downs and tooltips), close the panel.
+    /// panel, its drop-downs and tooltips), close the panel. Only while the panel isn't the active
+    /// window: when it is, a click on another app deactivates it, which closes it too
+    /// (<see cref="OnActivated"/>), and a click that leaves it active is one on a window that
+    /// serves it: an input method's suggestions, the emoji panel or the touch keyboard, which
+    /// belong to other processes.
     /// </summary>
     private void OnClickSomewhere(int x, int y)
     {
         if (!AppWindow.IsVisible || _peeking) return;
+        if (NativeMethods.GetForegroundWindow() == Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id)) return;
         var window = NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = x, Y = y });
         NativeMethods.GetWindowThreadProcessId(window, out var processId);
         if (processId == (uint)Environment.ProcessId) return;
@@ -207,6 +212,7 @@ public sealed partial class VolumeWindow : Window
         AppWindow.Hide();
         _hiddenAt = Environment.TickCount64;
         ForgetEqUndo();
+        ForgetRename();
         if (_firstRunShown) MarkFirstRunDone();
         // Next time it opens on the volume, not on the settings.
         ShowMainView(focus: false);
@@ -357,6 +363,7 @@ public sealed partial class VolumeWindow : Window
         if (_settingsOpen) return;
         _settingsOpen = true;
         ShowAboutIcon();
+        if (DiagExpander.IsExpanded) _speaker.RefreshAudioDecoding(); // left open the last time
         MainView.Visibility = Visibility.Collapsed;
         SettingsView.Visibility = Visibility.Visible;
         Place();

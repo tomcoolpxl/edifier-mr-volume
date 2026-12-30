@@ -34,11 +34,13 @@ jobs:
         with:
           github-token: ${{ github.token }}
 
-      # For a group, the highest change in it.
+      # For a group, the highest change in it. Not the action that publishes a release: it runs
+      # only in release.yml, with the right to write, so a green CI says nothing about it.
       - name: Wait for CI on the head, then merge it
         if: >-
-          steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
-          steps.metadata.outputs.update-type == 'version-update:semver-minor'
+          !contains(steps.metadata.outputs.dependency-names, 'softprops/') &&
+          (steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-minor')
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

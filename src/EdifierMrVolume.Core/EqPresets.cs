@@ -58,4 +58,26 @@ public static class EqPresets
         var choice = savedChoice == CustomName ? CustomName : Match(curve)?.Name ?? CustomName;
         return (choice, choice == CustomName ? curve.Steps : savedCustom);
     }
+
+    /// <summary>
+    /// The curves a change goes through, to keep until the speaker has one of them: what it had,
+    /// and what was asked for since. Null when there is nothing to change.
+    /// </summary>
+    public static int[][]? Started(int[][]? unfinished, int[] from, int[] to)
+    {
+        if (unfinished is null) return from.SequenceEqual(to) ? null : [from, to];
+        return unfinished.Any(c => c.SequenceEqual(to)) ? unfinished : [.. unfinished, to];
+    }
+
+    /// <summary>
+    /// True when the speaker's curve is a change that stopped halfway: the bands are written one
+    /// by one, so after a lost link or reply each band is from one of these curves, but together
+    /// they are none of them. Such a mix is nobody's choice, so it must never be saved as the
+    /// user's own curve. A curve that is none of this was set elsewhere.
+    /// </summary>
+    public static bool StoppedHalfway(int[][]? unfinished, int[] steps) =>
+        unfinished is not null
+        && unfinished.All(c => c.Length == steps.Length)
+        && !unfinished.Any(c => c.SequenceEqual(steps))
+        && Enumerable.Range(0, steps.Length).All(i => unfinished.Any(c => c[i] == steps[i]));
 }

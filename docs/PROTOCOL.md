@@ -30,7 +30,7 @@ the bytes before it, & 0xFF. The app code is `0C`. Replies start with `BB EC`.
 | `0x67` set volume | `AA 0C 67 00 01 <level> <sum>` | ack, then a `0x66` reply | yes |
 | `0xC6` firmware | `AA 0C C6 00 00 7C` | `01 00 00` = 1.0.0 | Diagnostics |
 | `0xC9` model name | `AA 0C C9 00 00 7F` | `EDIFIER MR4.5` (UTF-8) | Diagnostics / Speaker settings |
-| `0xCA` set Bluetooth name | UTF-8 name, 1-30 bytes | ack; takes effect after speaker reboot | yes |
+| `0xCA` set Bluetooth name | UTF-8 name, 1-30 bytes | ack (`01` on an MR4.5); takes effect after speaker reboot | yes |
 | `0x68` audio decoding | `AA 0C 68 00 00 1E` | 1 byte (e.g. `0D` = Hi-Res Dual on MR5BT) | Diagnostics, if `0xD8` reports it |
 | `0x86` prompt tone | `AA 0C 86 00 00 3C` | `[group][enabled]` (`02 01` on MR5BT) | once per connection, if `0xD8` reports it |
 | `0x87` set prompt tone | `[group][01][enabled]` | ack | yes |
@@ -57,8 +57,8 @@ asks for and shows only what the reply reports. It reads six values, counting th
 from 0: the Bluetooth name can be set when byte 3 is not zero; Hi-Res audio decoding (`0x68`) is
 byte 20 bit `0x04`; the prompt tone (`0x86`) is byte 21 bit `0x20`; the HD audio codec (`0x91`) is
 byte 22 bit `0x01`; power saving is byte 23 bit `0x01`; the audio channel (`0xBB`) is byte 23 bit
-`0x80`. They were checked on an MR5BT (firmware 1.0.3); the MR4.5's 29 bytes have not been compared
-with them yet.
+`0x80`. They were checked on an MR5BT (firmware 1.0.3). An MR4.5 (firmware 1.0.0) reports all six,
+and answers each of those questions.
 
 A reply shorter than 24 bytes, a damaged one or none at all counts as "has none of these". The
 power saving bit only changes the text shown when `0xB1` gets no answer: `0xB1` is asked on every

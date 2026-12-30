@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using EdifierMrVolume.Core;
 
 namespace EdifierMrVolume;
 
@@ -49,6 +50,13 @@ internal sealed class AppSettings
     /// custom curve, which a preset overwrites, so this is what "Custom" puts back.
     /// </summary>
     public int[]? CustomEq { get; set; }
+
+    /// <summary>
+    /// The curves of an equalizer change the speaker hasn't confirmed yet (see
+    /// <see cref="EqPresets.StoppedHalfway"/>); null otherwise. Saved, so that a mix left behind
+    /// isn't taken for the user's own curve after a restart either.
+    /// </summary>
+    public int[][]? EqUnfinished { get; set; }
 
     /// <summary>UI language: "auto" (follow Windows), "zh-CN", or "en-US".</summary>
     public string Language { get; set; } = Strings.LangAuto;

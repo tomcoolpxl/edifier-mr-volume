@@ -57,38 +57,61 @@ public static partial class BluetoothAdapter
         if (radio.State != RadioState.On) return (false, $"Bluetooth is {radio.State}, left alone");
 
         var clock = Stopwatch.StartNew();
-        var off = "?";
-        var on = "?";
-        try
-        {
-            // An adapter that stopped answering takes a while to turn off (11 s here).
-            off = (await radio.SetStateAsync(RadioState.Off).AsTask().WaitAsync(StepTimeout).ConfigureAwait(false)).ToString();
-            await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
-        }
-        catch (TimeoutException)
-        {
-            off = "timed out";
-        }
-        finally
-        {
-            for (var attempt = 0; attempt < 3 && on != nameof(RadioAccessStatus.Allowed); attempt++)
-            {
-                if (attempt > 0) await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
-                try
-                {
-                    on = (await radio.SetStateAsync(RadioState.On).AsTask().WaitAsync(StepTimeout).ConfigureAwait(false)).ToString();
-                }
-                catch (TimeoutException)
-                {
-                    on = "timed out";
-                }
-            }
-        }
+        var (off, on) = await TurnOffAndOnAsync(
+            async (state, ct) => (await radio.SetStateAsync(state ? RadioState.On : RadioState.Off).AsTask(ct).ConfigureAwait(false)).ToString(),
+            () => radio.State == RadioState.On, StepTimeout, Pause).ConfigureAwait(false);
         return (true, $"off {off}, on {on}, {clock.Elapsed.TotalSeconds:0.0} s, now {radio.State}");
     }
 
+    /// <summary>
+    /// Off, then on again until <paramref name="isOn"/> says it is, whatever goes wrong meanwhile:
+    /// nobody may be there to turn it on by hand, and a Bluetooth mouse or keyboard may be the way
+    /// to do it. Returns how the last try of each went.
+    /// </summary>
+    internal static async Task<(string Off, string On)> TurnOffAndOnAsync(
+        Func<bool, CancellationToken, Task<string>> set, Func<bool> isOn, TimeSpan limit, TimeSpan pause)
+    {
+        // An adapter that stopped answering takes a while to turn off (11 s here).
+        var off = await TryAsync(false).ConfigureAwait(false);
+        var on = "?";
+        for (var attempt = 0; attempt < TurnOnTries; attempt++)
+        {
+            await Task.Delay(pause).ConfigureAwait(false);
+            // From the second try on: it may have come on since, also after a try that failed.
+            if (attempt > 0 && isOn()) break;
+            on = await TryAsync(true).ConfigureAwait(false);
+        }
+        return (off, on);
+
+        async Task<string> TryAsync(bool state)
+        {
+            // Cancelled when given up, so a late "off" doesn't follow the "on".
+            using var giveUp = new CancellationTokenSource();
+            try
+            {
+                return await set(state, giveUp.Token).WaitAsync(limit).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                giveUp.Cancel();
+                return "timed out";
+            }
+            catch (Exception ex)
+            {
+                return $"failed ({ex.Message})";
+            }
+        }
+    }
+
+    private const int TurnOnTries = 5;
+
     /// <summary>How long one step of <see cref="ResetAsync"/> may take before it is given up.</summary>
     public static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(30);
+
+    private static readonly TimeSpan Pause = TimeSpan.FromSeconds(2);
+
+    /// <summary>The longest <see cref="ResetAsync"/> can take, when every step hangs.</summary>
+    public static readonly TimeSpan LongestReset = (TurnOnTries + 1) * StepTimeout + TurnOnTries * Pause;
 
     private const uint EvtQueryChannelPath = 0x1;
 

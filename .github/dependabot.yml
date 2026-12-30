@@ -13,6 +13,10 @@ updates:
       - /tests/EdifierMrVolume.Core.Tests
     schedule:
       interval: weekly
+    # "build(deps): ...", as the other two get by themselves: release notes go by the type.
+    commit-message:
+      prefix: build
+      include: scope
     groups:
       nuget:
         patterns: ["*"]
@@ -24,7 +28,8 @@ updates:
     schedule:
       interval: weekly
 
-  # The pinned commits in .github/workflows.
+  # The pinned commits in .github/workflows. The action that publishes a release gets a pull
+  # request of its own, which waits for a person: CI never runs it.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -32,4 +37,5 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+        exclude-patterns: ["softprops/*"]
         update-types: ["minor", "patch"]
