@@ -38,7 +38,7 @@ connect to the speaker, then left idle for 60 seconds.
   CPU when idle, 41 MB less working set and 64 MB less on disk. Same code and the same features.
 - **C++:** a first C++/WinRT build (WinUI 3, the same Windows App SDK) was made to compare. It
   had the notification-area number, the Bluetooth connection and the main panel, but not yet the
-  settings, equalizer, room tuning or the other options. Even so, it saved only 3 to 9 MB of
+  settings, equalizer, acoustic tuning or the other options. Even so, it saved only 3 to 9 MB of
   memory and about 50 ms of start time over Native AOT. An empty C++ WinUI window alone already uses 80 MB of
   working set, so most of the memory is WinUI itself, whatever language uses it. Rewriting the
   whole app in C++ wasn't worth that, and the experiment was dropped.

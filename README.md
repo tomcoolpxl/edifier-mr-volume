@@ -5,7 +5,7 @@
 > with, endorsed by or supported by Edifier.
 
 A Windows app for Edifier MR studio monitors (MR4.5, MR3, MR5). It shows the speakers' own
-volume as a number in the taskbar, and lets you change the volume, sound mode, equalizer, room
+volume as a number in the taskbar, and lets you change the volume, sound mode, equalizer, acoustic
 tuning and power saving.
 
 It talks to the speakers over Bluetooth LE, like Edifier's ConneX phone app, so it works with

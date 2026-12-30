@@ -22,6 +22,17 @@ public static class RoomPresets
     public static BassChoice? MatchBass(EdifierProtocol.RoomTuning tuning) =>
         Bass.FirstOrDefault(c => c.LowCutHz == tuning.LowCutHz && c.Slope == tuning.Slope);
 
+    /// <summary>
+    /// Why this named choice can't be set together with these exact values (null: not given), or
+    /// null when they agree. Each choice is a low cut and a slope, so both can't hold when they differ.
+    /// </summary>
+    public static string? Conflict(BassChoice bass, int? lowCutHz, int? slopeDbPerOctave)
+    {
+        var slope = 6 * (bass.Slope + 1);
+        if ((lowCutHz ?? bass.LowCutHz) == bass.LowCutHz && (slopeDbPerOctave ?? slope) == slope) return null;
+        return $"bass \"{bass.Name}\" is {bass.LowCutHz} Hz at {slope} dB per octave. Give either bass, or low_cut_hz and slope, not values that differ.";
+    }
+
     /// <summary>The small print under the words: "30 Hz, 24 dB per octave".</summary>
     public static string BassNumbers(EdifierProtocol.RoomTuning tuning) =>
         $"{tuning.LowCutHz} Hz, {tuning.SlopeDbPerOctave} dB per octave";

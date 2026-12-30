@@ -470,6 +470,20 @@ public class EdifierProtocolTests
     }
 
     [Theory]
+    [InlineData(null, null, true)]
+    [InlineData(30, null, true)]
+    [InlineData(30, 24, true)]
+    [InlineData(null, 24, true)]
+    [InlineData(35, null, false)]
+    [InlineData(null, 12, false)]
+    [InlineData(30, 12, false)]
+    public void A_named_bass_choice_refuses_exact_values_that_differ(int? lowCutHz, int? slope, bool agrees)
+    {
+        var fullBass = RoomPresets.Bass.Single(b => b.Name == "Full bass");
+        Assert.Equal(agrees, RoomPresets.Conflict(fullBass, lowCutHz, slope) is null);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(3)]
     [InlineData(255)]

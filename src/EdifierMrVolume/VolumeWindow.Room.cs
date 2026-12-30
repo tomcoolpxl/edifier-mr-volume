@@ -299,6 +299,7 @@ public sealed partial class VolumeWindow
             slopeIdx = s switch { 6 => 0, 12 => 1, 18 => 2, 24 => 3, _ => -1 };
             if (slopeIdx < 0) return "slope must be 6, 12, 18 or 24 (dB per octave).";
         }
+        if (bass is not null && RoomPresets.Conflict(bass, lowCutHz, slopeDb) is { } conflict) return conflict;
         var targetHz = lowCutHz ?? bass?.LowCutHz;
         var targetSlope = slopeIdx ?? bass?.Slope;
         return SetRoomValues(targetHz, targetSlope, space, desk) ? null : "The speaker hasn't reported a room setting this app knows.";

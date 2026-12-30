@@ -66,7 +66,8 @@ speaker, as before.
 
 ## Room tuning
 
-The six bytes after the mode in `0xD5` and `0xC4`, ConneX's "Acoustic Tuning". Layout from
+The six bytes after the mode in `0xD5` and `0xC4`: "Acoustic Tuning" in ConneX, the Acoustic tuning
+panel in this app. Layout from
 [omarchy-edifier-mr5](https://github.com/Devis99/omarchy-edifier-mr5), meanings from the MR4.5
 manual.
 
