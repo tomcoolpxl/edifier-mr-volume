@@ -3,6 +3,23 @@
 What changed in each release. Written by the release workflow from the commit
 messages and the GitHub issues closed in between; see docs/RELEASING.md.
 
+## v1.8.0 (2026-12-31)
+
+### Features
+
+- **settings:** choose Monitor or Music as the equalizer's base sound (1133224)
+
+### Bug fixes
+
+- **settings:** refine Chinese labels for start volume and full bass (d3954a2)
+- **ble:** keep the new LDAC mode when the speaker restarts Bluetooth (a206f6a)
+- **settings:** a refused equalizer curve leaves the base sound alone (8ba3f09)
+- **settings:** no power saving switch on a speaker that can't switch it (6616edc)
+
+### Documentation
+
+- what will86863 found on the MR5BT, and two more credits (752067d)
+
 ## v1.7.0 (2026-12-30)
 
 ### Features
