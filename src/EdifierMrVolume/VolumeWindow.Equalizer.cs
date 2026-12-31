@@ -296,12 +296,15 @@ public sealed partial class VolumeWindow
     }
 
     /// <summary>A new curve for "Your curve", from an MCP app or a reset; null, or why not.</summary>
+    /// <param name="baseMode">The base sound to set with it, or null to keep the speaker's.</param>
     /// <param name="undo">The curve Undo puts back after a reset.</param>
-    internal string? SetCustomEqualizer(int[] steps, int[]? undo = null)
+    internal string? SetCustomEqualizer(int[] steps, byte? baseMode = null, int[]? undo = null)
     {
         if (_speaker.Equalizer is not { } eq) return "The speaker hasn't reported its equalizer yet.";
         if (steps.Length != eq.Bands.Count) return $"Give {eq.Bands.Count} steps, one per band.";
         if (steps.Any(s => s < -eq.Range || s > eq.Range)) return $"Each step must be between -{eq.Range} and {eq.Range}.";
+        // After the checks above: a curve that is refused changes nothing, the base sound included.
+        if (baseMode is { } b && SelectEqualizerBase(b) is { } problem) return problem;
         _settings.EqChoice = EqPresets.CustomName;
         _settings.CustomEq = steps;
         _settings.EqUnfinished = EqPresets.Started(_settings.EqUnfinished, eq.Steps, steps);

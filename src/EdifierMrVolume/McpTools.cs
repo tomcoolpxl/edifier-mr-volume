@@ -14,7 +14,7 @@ internal sealed record McpActions(
     Func<int, int?> ChangeVolume,
     Func<bool, int?> SetMuted,
     Func<string, int[]?> SelectEqualizer,
-    Func<int[], string?> SetCustomEqualizer,
+    Func<int[], byte?, string?> SetCustomEqualizer,
     Func<byte, string?> SelectEqualizerBase,
     Func<int?, string?, bool?, int?, int?, string?> SetRoom,
     Func<Task<bool>> PowerOff);
@@ -196,11 +196,7 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
                         var steps = array.EnumerateArray().Select(e => e.GetInt32()).ToArray();
                         var baseMode = ParseEqBase(args, out var baseError);
                         if (baseError is not null) return Error(baseError);
-                        var problem = await OnUi(() =>
-                        {
-                            if (baseMode is { } b && actions.SelectEqualizerBase(b) is { } err) return err;
-                            return actions.SetCustomEqualizer(steps);
-                        });
+                        var problem = await OnUi(() => actions.SetCustomEqualizer(steps, baseMode));
                         if (problem is not null) return Error(problem);
                         return await StatusAsync(() => HeardInCustom(steps, baseMode), token);
                     }
