@@ -20,6 +20,10 @@ public sealed partial class VolumeWindow
     private long _eqTargetUntil;
     private const int EqTargetMs = 10_000;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _eqTargetTimer;
+    private byte? _eqBaseTarget;
+    private long _eqBaseTargetUntil;
+    private const int EqBaseTargetMs = 3_000;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _eqBaseTargetTimer;
     /// <summary>
     /// Your curve from before Reset flat, while Undo can put it back: until the next change to the
     /// equalizer (see <see cref="ApplyEq"/>) or until the panel closes. Null otherwise.
@@ -39,11 +43,26 @@ public sealed partial class VolumeWindow
         EqExpander.Description = usable ? Strings.EqDesc : Strings.NotConnectedYet;
         if (eq is null)
         {
+            ShowCard(EqBaseCard, true);
+            EqBaseCard.IsEnabled = false;
             EqBandsCard.IsEnabled = false;
             _eqTarget = null;
+            _eqBaseTarget = null;
             UpdateEqResetButton();
             return;
         }
+
+        var baseKnown = EdifierProtocol.IsEqBaseMode(eq.Slot);
+        ShowCard(EqBaseCard, baseKnown);
+        EqBaseCard.IsEnabled = baseKnown;
+        var shownBase = eq.Slot;
+        if (_eqBaseTarget is { } targetBase)
+        {
+            if (eq.Slot != targetBase && Environment.TickCount64 < _eqBaseTargetUntil) shownBase = targetBase;
+            else _eqBaseTarget = null;
+        }
+        ShowEqBase(baseKnown ? shownBase : -1);
+
         BuildBandRows(eq);
 
         // While our own change is on its way, keep showing it: a reading from halfway through
@@ -208,6 +227,42 @@ public sealed partial class VolumeWindow
     {
         if (!_built || _updatingEq || PresetBox.SelectedIndex < 0) return;
         SelectEqualizer(ChoiceAt(PresetBox.SelectedIndex));
+    }
+
+    private void EqBaseBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_built || _updatingEq || EqBaseBox.SelectedIndex is < 0 or > 1) return;
+        SelectEqualizerBase((byte)EqBaseBox.SelectedIndex);
+    }
+
+    private void ShowEqBase(int index)
+    {
+        if (EqBaseBox.SelectedIndex == index) return;
+        _updatingEq = true;
+        try
+        {
+            EqBaseBox.SelectedIndex = index;
+        }
+        finally
+        {
+            _updatingEq = false;
+        }
+    }
+
+    /// <summary>Switches the equalizer's base sound profile (0 = Monitor, 1 = Music); null, or why not.</summary>
+    internal string? SelectEqualizerBase(byte baseMode)
+    {
+        if (_speaker.Equalizer is not { } eq) return "The speaker hasn't reported its equalizer yet.";
+        if (!EdifierProtocol.IsEqBaseMode(eq.Slot)) return "The speaker reported an unknown equalizer base sound.";
+        if (!EdifierProtocol.IsEqBaseMode(baseMode)) return "Unknown base sound. Use Monitor or Music.";
+        Log.Write($"Equalizer base -> {EdifierProtocol.SoundModeNames[baseMode]}");
+        _eqBaseTarget = baseMode;
+        _eqBaseTargetUntil = Environment.TickCount64 + EqBaseTargetMs;
+        ShowEqBase(baseMode);
+        _speaker.RequestEqualizerBase(baseMode);
+        Restart(ref _eqBaseTargetTimer, EqBaseTargetMs, () => UpdateEqualizer(_speaker.State == SpeakerState.Connected ? _speaker.Equalizer : null));
+        if (_speaker.SoundMode is { Mode: not 2 }) _speaker.RequestSoundMode(2);
+        return null;
     }
 
     private void EqResetButton_Click(object sender, RoutedEventArgs e)

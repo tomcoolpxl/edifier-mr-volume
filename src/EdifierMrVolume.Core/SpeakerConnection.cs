@@ -110,6 +110,8 @@ public sealed class SpeakerConnection : IAsyncDisposable
     private byte? _audioDecoding;
     /// <summary>EQ steps to apply; only the latest request counts (slider drags).</summary>
     private int[]? _pendingEq;
+    /// <summary>Custom EQ base sound (0 = Monitor, 1 = Music) to apply, or -1.</summary>
+    private int _pendingEqBase = -1;
     /// <summary>Room tuning to apply; only the latest request counts.</summary>
     private EdifierProtocol.RoomTuning? _pendingTuning;
     /// <summary>Sound mode to switch to, or -1; only the latest request counts.</summary>
@@ -213,6 +215,21 @@ public sealed class SpeakerConnection : IAsyncDisposable
         var current = Equalizer;
         if (current is null || steps.Length != current.Bands.Count || State != SpeakerState.Connected) return false;
         Interlocked.Exchange(ref _pendingEq, (int[])steps.Clone());
+        Kick();
+        return true;
+    }
+
+    /// <summary>
+    /// Switches the custom EQ's base sound (0 = Monitor, 1 = Music). Coalesced with band writes so
+    /// a base switch and a curve change never overwrite each other's slot byte; refuses when the
+    /// speaker reported an unknown slot.
+    /// </summary>
+    public bool RequestEqualizerBase(byte baseMode)
+    {
+        var current = Equalizer;
+        if (current is null || !EdifierProtocol.IsEqBaseMode(current.Slot)
+            || !EdifierProtocol.IsEqBaseMode(baseMode) || State != SpeakerState.Connected) return false;
+        Interlocked.Exchange(ref _pendingEqBase, baseMode);
         Kick();
         return true;
     }
@@ -759,9 +776,11 @@ public sealed class SpeakerConnection : IAsyncDisposable
                 continue;
             }
 
-            if (Interlocked.Exchange(ref _pendingEq, null) is { } steps)
+            var pendingEqBase = Interlocked.Exchange(ref _pendingEqBase, -1);
+            var pendingEq = Interlocked.Exchange(ref _pendingEq, null);
+            if (pendingEqBase >= 0 || pendingEq is not null)
             {
-                await WriteEqualizerAsync(steps, ct).ConfigureAwait(false);
+                await WriteEqualizerAsync(pendingEq, pendingEqBase, ct).ConfigureAwait(false);
                 continue;
             }
 
@@ -828,31 +847,51 @@ public sealed class SpeakerConnection : IAsyncDisposable
     }
 
     /// <summary>
-    /// Writes the bands that differ from the current curve, one at a time (each waits for the
-    /// speaker's ack), then reads the curve back.
+    /// Writes the bands (and/or base sound byte) that differ from the current curve, one at a time
+    /// (each waits for the speaker's ack), then reads the curve back.
     /// </summary>
-    private async Task WriteEqualizerAsync(int[] steps, CancellationToken ct)
+    private async Task WriteEqualizerAsync(int[]? steps, int baseMode, CancellationToken ct)
     {
+        var current = Equalizer;
+        if (current is null) return;
+        var targetSlot = baseMode >= 0 && EdifierProtocol.IsEqBaseMode((byte)baseMode) && EdifierProtocol.IsEqBaseMode(current.Slot)
+            ? (byte)baseMode
+            : current.Slot;
+        var slotChanged = targetSlot != current.Slot;
+        if (steps is null && !slotChanged) return;
+
         var written = 0;
         var stopped = false;
-        for (var band = 0; band < steps.Length; band++)
+        var count = steps?.Length ?? 1; // a base-only switch rewrites band 0
+        for (var band = 0; band < count; band++)
         {
-            var current = Equalizer;
+            current = Equalizer;
             if (current is null || band >= current.Bands.Count) return;
-            var gain = Math.Clamp(current.Flat + steps[band], 0, EdifierProtocol.EqCurve.MaxGain);
-            if (current.Bands[band].Gain == gain) continue;
-            if (!await WriteAndWaitAsync(EdifierProtocol.SetEqBand(current, band, gain), ct).ConfigureAwait(false))
+            var gain = steps is not null
+                ? Math.Clamp(current.Flat + steps[band], 0, EdifierProtocol.EqCurve.MaxGain)
+                : current.Bands[band].Gain;
+            var needSlot = current.Slot != targetSlot;
+            if (current.Bands[band].Gain == gain && !needSlot) continue;
+            var packet = EdifierProtocol.SetEqBand(needSlot ? current.WithSlot(targetSlot) : current, band, gain);
+            if (!await WriteAndWaitAsync(packet, ct).ConfigureAwait(false))
             {
                 _log($"EQ: {current.Bands[band].Frequency} Hz not confirmed.");
                 stopped = true;
                 break;
             }
             written++;
-            // Keep our copy current, so the next request compares against what the speaker has.
-            lock (_gate) _eq = _eq?.WithGain(band, gain);
+            // Keep our copy current, so the next request echoes the new slot and compares against what the speaker has.
+            lock (_gate) _eq = _eq?.WithSlot(targetSlot).WithGain(band, gain);
         }
-        if (written > 0) _log($"EQ: {written} band(s) set.");
-        // Also after a stop: the band may have changed and only its reply got lost.
+        if (written > 0)
+        {
+            _log(steps is null
+                ? $"EQ base: {EdifierProtocol.SoundModeNames[targetSlot]}."
+                : slotChanged
+                    ? $"EQ: base {EdifierProtocol.SoundModeNames[targetSlot]}, {written} band(s) set."
+                    : $"EQ: {written} band(s) set.");
+        }
+        // Also after a stop: a band or the base may have changed and only its reply got lost.
         if (written > 0 || stopped) Enqueue(ReadBack(EdifierProtocol.CmdGetEq));
     }
 
@@ -1065,6 +1104,7 @@ public sealed class SpeakerConnection : IAsyncDisposable
         }
         Interlocked.Exchange(ref _pendingSet, -1);
         Interlocked.Exchange(ref _pendingEq, null);
+        Interlocked.Exchange(ref _pendingEqBase, -1);
         Interlocked.Exchange(ref _pendingTuning, null);
         Interlocked.Exchange(ref _pendingMode, -1);
         lock (_gate)

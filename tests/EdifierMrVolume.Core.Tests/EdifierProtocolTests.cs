@@ -286,6 +286,21 @@ public class EdifierProtocolTests
         Assert.Equal(Bytes("AA 0C 44 00 05 01 08 3E 80 0C D2"), EdifierProtocol.SetEqBand(curve, 8, 99)); // clamped to 12
     }
 
+    /// <summary>
+    /// Switching the custom EQ base sound (0 = Monitor, 1 = Music) rewrites band 0 with its current
+    /// gain and the new base byte; verified on an MR5BT (firmware 1.0.3).
+    /// </summary>
+    [Fact]
+    public void Setting_the_eq_base_mode_rewrites_band_zero_with_its_current_gain()
+    {
+        var curve = CapturedCurve(); // Slot = 1 (Music), band 0 = 62 Hz at gain 9
+        Assert.Equal(Bytes("AA 0C 44 00 05 00 00 00 3E 09 46"),
+            EdifierProtocol.SetEqBaseMode(curve, EdifierProtocol.EqBaseMonitor));
+        Assert.Equal(Bytes("AA 0C 44 00 05 01 00 00 3E 09 47"),
+            EdifierProtocol.SetEqBaseMode(curve.WithSlot(0), EdifierProtocol.EqBaseMusic));
+        Assert.Throws<ArgumentOutOfRangeException>(() => EdifierProtocol.SetEqBaseMode(curve, 2));
+    }
+
     [Fact]
     public void Short_eq_replies_are_rejected()
     {

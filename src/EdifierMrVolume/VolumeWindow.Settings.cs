@@ -43,6 +43,12 @@ public sealed partial class VolumeWindow
             PresetBox.Items.Add(Strings.EqChoiceDisplay(EqPresets.CustomName));
             if (eqIdx >= 0 && eqIdx < PresetBox.Items.Count) PresetBox.SelectedIndex = eqIdx;
 
+            var eqBaseIdx = EqBaseBox.SelectedIndex;
+            EqBaseBox.Items.Clear();
+            EqBaseBox.Items.Add(Strings.ModeMonitor);
+            EqBaseBox.Items.Add(Strings.ModeMusic);
+            if (eqBaseIdx >= 0 && eqBaseIdx < EqBaseBox.Items.Count) EqBaseBox.SelectedIndex = eqBaseIdx;
+
             var bassIdx = BassBox.SelectedIndex;
             BassBox.Items.Clear();
             foreach (var choice in RoomPresets.Bass)
@@ -161,6 +167,9 @@ public sealed partial class VolumeWindow
         // Equalizer
         EqExpander.Header = Strings.EqHeader;
         AutomationProperties.SetName(PresetBox, Strings.EqPresetName);
+        EqBaseCard.Header = Strings.EqBaseHeader;
+        EqBaseCard.Description = Strings.EqBaseDesc;
+        AutomationProperties.SetName(EqBaseBox, Strings.EqBaseHeader);
         EqBandsCard.Header = Strings.EqBandsHeader;
         UpdateEqResetButton();
         RefreshEqScaleLabels();

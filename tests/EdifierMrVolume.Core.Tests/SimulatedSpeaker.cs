@@ -99,6 +99,7 @@ internal sealed class SimulatedSpeaker : ISpeakerTransport
         switch (command)
         {
             case EdifierProtocol.CmdSetEqBand:
+                _values[EdifierProtocol.CmdGetEq][2] = payload[0];
                 _values[EdifierProtocol.CmdGetEq][3 + 4 * payload[1] + 3] = payload[4];
                 return [1];
             case EdifierProtocol.CmdSetSoundMode:
