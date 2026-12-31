@@ -44,6 +44,9 @@ internal sealed class SimulatedSpeaker : ISpeakerTransport
     /// <summary>The link drops after this many more equalizer bands; -1 for never.</summary>
     public int DropAfterBands { get; set; } = -1;
 
+    /// <summary>Answer 0x92 with the 2-byte [group, mode] echo, as the MR5BT does before restarting Bluetooth.</summary>
+    public bool EchoLdacOnSet { get; set; }
+
     public List<ulong> Opened { get; } = [];
 
     public int Asked(byte command)
@@ -106,7 +109,7 @@ internal sealed class SimulatedSpeaker : ISpeakerTransport
                 return [1];
             case EdifierProtocol.CmdSetHdAudioCodec:
                 _values[EdifierProtocol.CmdGetHdAudioCodec] = payload;
-                return [1];
+                return EchoLdacOnSet ? payload : [1];
             case EdifierProtocol.CmdSetAudioChannel:
                 _values[EdifierProtocol.CmdGetAudioChannel] = payload;
                 return [1];

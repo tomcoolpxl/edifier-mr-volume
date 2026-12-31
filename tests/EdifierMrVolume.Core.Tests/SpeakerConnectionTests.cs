@@ -119,6 +119,21 @@ public sealed class SpeakerConnectionTests : IAsyncDisposable
         await Until(() => _speaker.Asked(EdifierProtocol.CmdGetAudioDecoding) == 2, "the decoding asked again");
     }
 
+    /// <summary>
+    /// The MR5BT echoes [group, mode] on 0x92 and then restarts its Bluetooth stack without
+    /// answering the 0x91 read-back; the echoed mode must stick instead of snapping back.
+    /// </summary>
+    [Fact]
+    public async Task An_echoed_codec_on_set_sticks_when_the_read_back_goes_unanswered()
+    {
+        _speaker.EchoLdacOnSet = true;
+        await Connect();
+        _speaker.Lose[EdifierProtocol.CmdGetHdAudioCodec] = 10;
+        Assert.True(_connection.RequestHdAudioCodec(2));
+        await Until(() => _speaker.Asked(EdifierProtocol.CmdGetHdAudioCodec) >= 3, "both read-back tries elapsed");
+        Assert.Equal((byte)2, _connection.HdAudioCodec?.Mode);
+    }
+
     [Fact]
     public async Task A_name_counts_as_saved_only_when_the_speaker_says_so()
     {
