@@ -283,7 +283,7 @@ internal static class Strings
     public static string LevelOfMax(int level, int max) => T($"{level} of {max}", $"{level} von {max}", $"{level} de {max}", $"{level} sur {max}",
         $"{level} de {max}", $"{level} / {max}");
 
-    public static string StartVolumeHeader => T("Start volume", "Startlautstärke", "Volumen inicial", "Volume de départ", "Volume inicial", "启动初始音量");
+    public static string StartVolumeHeader => T("Start volume", "Startlautstärke", "Volumen inicial", "Volume de départ", "Volume inicial", "启动时音量");
     public static string StartVolumeDescOn(int level, int max) => T($"Sets {level} of {max} when the app first connects after it starts.",
         $"Stellt {level} von {max} ein, wenn sich die App nach dem Start zum ersten Mal verbindet.",
         $"Pone {level} de {max} cuando la aplicación se conecta por primera vez tras iniciarse.",
@@ -301,7 +301,7 @@ internal static class Strings
     public static string LevelName => T("Start level", "Startwert", "Nivel inicial", "Niveau de départ", "Nível inicial", "初始音量");
     public static string LevelDisabled => T("Turn on Start volume to choose.", "Zum Auswählen „Startlautstärke“ einschalten.",
         "Activa «Volumen inicial» para elegir.", "Activez «\u00A0Volume de départ\u00A0» pour choisir.", "Ative “Volume inicial” para escolher.",
-        "开启「启动初始音量」后可调节。");
+        "开启「启动时音量」后可调节。");
 
     public static string HotkeysHeader => T("Keyboard shortcuts", "Tastenkombinationen", "Atajos de teclado", "Raccourcis clavier", "Atalhos de teclado", "全局快捷键");
     public static string HotkeysDescOff => T("Change the volume from any app.", "Lautstärke aus jeder App ändern.", "Cambia el volumen desde cualquier aplicación.",
@@ -391,7 +391,7 @@ internal static class Strings
     public static string BassPresetPlaceholder => T("Custom", "Individuell", "Personalizado", "Personnalisé", "Personalizado", "自定义");
     public static string BassPresetDisplay(string name) => name switch
     {
-        "Full bass" => T("Full bass", "Voller Bass", "Graves completos", "Basses pleines", "Graves cheios", "完整低音 (30 Hz)"),
+        "Full bass" => T("Full bass", "Voller Bass", "Graves completos", "Basses pleines", "Graves cheios", "饱满低音 (30 Hz)"),
         "Tighter bass" => T("Tighter bass", "Strafferer Bass", "Graves más firmes", "Basses plus fermes", "Graves mais firmes", "紧致低音 (50 Hz)"),
         "Light bass" => T("Light bass", "Leichter Bass", "Graves ligeros", "Basses légères", "Graves leves", "轻柔低音 (80 Hz)"),
         _ => name,
