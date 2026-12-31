@@ -47,6 +47,10 @@ internal sealed class SimulatedSpeaker : ISpeakerTransport
     /// <summary>Answer 0x92 with the 2-byte [group, mode] echo, as the MR5BT does before restarting Bluetooth.</summary>
     public bool EchoLdacOnSet { get; set; }
 
+    /// <summary>Report the features of an MR5BT: all but power saving, though 0xB1 is still answered.</summary>
+    public void ReportMr5btFeatures() =>
+        _values[EdifierProtocol.CmdGetCapabilities] = Convert.FromHexString("0000010501010100000001010A1E010000200002042041900004");
+
     public List<ulong> Opened { get; } = [];
 
     public int Asked(byte command)

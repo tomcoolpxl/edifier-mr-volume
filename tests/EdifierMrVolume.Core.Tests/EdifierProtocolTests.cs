@@ -594,8 +594,7 @@ public class EdifierProtocolTests
             CapabilitiesReply(Enumerable.Repeat((byte)0xFF, 29).ToArray(), checksumOk: false), out _));
 
     /// <summary>
-    /// The MR4.5 answers with 29 bytes. Its real bytes were never written down, so this one is
-    /// made up: the right length, with none of the feature bits set.
+    /// Made up: as long as the MR4.5's reply, with none of the feature bits set.
     /// </summary>
     [Fact]
     public void A_speaker_that_reports_no_features_is_asked_for_none()
@@ -616,6 +615,42 @@ public class EdifierProtocolTests
         payload[index] = bit;
         Assert.True(EdifierProtocol.TryDecodeCapabilities(CapabilitiesReply(payload), out var caps));
         Assert.Equal([query], EdifierProtocol.FeatureQueries(caps));
+    }
+
+    /// <summary>Real replies: MR5 from Edifier-IR-remote, M90 from edifier-speakers-ble.</summary>
+    [Theory]
+    [InlineData("00 00 01 05 01 01 01 00 00 00 01 01 0A 1E 01 00 00 20 04 02 04 20 41 91 00 04")]
+    [InlineData("00 00 01 04 01 01 00 00 00 02 01 01 0A 48 00 00 00 20 00 03 84 20 41 91 00 00 20 00 10")]
+    public void Mr5_and_m90_report_every_feature(string payload)
+    {
+        Assert.True(EdifierProtocol.TryDecodeCapabilities(CapabilitiesReply(Bytes(payload)), out var caps));
+        Assert.Equal(new EdifierProtocol.DeviceCapabilities(true, true, true, true, true, true), caps);
+    }
+
+    /// <summary>A real reply from edifier-speakers-ble, too short to hold every bit.</summary>
+    [Fact]
+    public void M60_features_reply_is_not_understood() =>
+        Assert.False(EdifierProtocol.TryDecodeCapabilities(CapabilitiesReply(Bytes(
+            "00 00 01 04 01 01 01 00 00 00 01 01 0A 13 01 00 00 20 04 03 04 30")), out _));
+
+    /// <summary>The MR5BT acknowledges a new name with a frame that starts with CC.</summary>
+    [Fact]
+    public void Mr5bt_rename_ack_decodes()
+    {
+        var ack = Assert.Single(EdifierProtocol.ParseFrames(Bytes("CC EC CA 00 01 01 84")));
+        Assert.True(ack.ChecksumOk);
+        Assert.Equal(EdifierProtocol.CmdSetModelName, ack.Command);
+        Assert.Equal([1], ack.Payload);
+    }
+
+    /// <summary>35 Hz, one of the steps between the named low cuts, read back from an MR5BT.</summary>
+    [Fact]
+    public void Mr5bt_low_cut_between_the_named_ones_decodes()
+    {
+        var reply = Assert.Single(EdifierProtocol.ParseFrames(Bytes("BB EC D5 00 07 02 02 00 23 03 04 01 B2")));
+        Assert.True(EdifierProtocol.TryDecodeSoundMode(reply, out var state));
+        Assert.True(EdifierProtocol.TryDecodeRoomTuning(state, out var room));
+        Assert.Equal(new EdifierProtocol.RoomTuning(35, 3, 4, true), room);
     }
 
     [Fact]

@@ -236,16 +236,20 @@ public sealed class SpeakerConnection : IAsyncDisposable
 
     /// <summary>
     /// The speaker's power saving (standby after 15 minutes without sound) as it last reported
-    /// it, or null before it has.
+    /// it, or null before it has. Also null when the speaker's feature list says Bluetooth can't
+    /// switch it (MR5BT): such a speaker may still answer 0xB1, with a 0 that means nothing.
     /// </summary>
-    public bool? PowerSaving { get { lock (_gate) return _powerSaving; } }
+    public bool? PowerSaving
+    {
+        get { lock (_gate) return _capabilities is { SupportsEnergySaving: false } ? null : _powerSaving; }
+    }
 
     /// <summary>Switches power saving on or off, then reads it back.</summary>
     public bool RequestPowerSaving(bool on)
     {
         lock (_gate)
         {
-            if (_powerSaving is null || _state != SpeakerState.Connected) return false;
+            if (PowerSaving is null || _state != SpeakerState.Connected) return false;
             Enqueue(new(EdifierProtocol.SetPowerSaving(on)), ReadBack(EdifierProtocol.CmdGetPowerSaving));
         }
         return true;

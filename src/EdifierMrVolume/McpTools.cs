@@ -216,7 +216,9 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
                 case "set_power_saving":
                     {
                         var on = Bool(args, "on");
-                        if (!await OnUi(() => speaker.RequestPowerSaving(on))) return Error("The speaker hasn't reported power saving yet.");
+                        if (!await OnUi(() => speaker.RequestPowerSaving(on))) return Error(speaker.Capabilities is { SupportsEnergySaving: false }
+                            ? "Power saving can't be switched over Bluetooth on this speaker."
+                            : "The speaker hasn't reported power saving yet.");
                         Log.Write($"Power saving -> {(on ? "on" : "off")} (MCP)");
                         return await StatusAsync(() => speaker.PowerSaving == on, token);
                     }

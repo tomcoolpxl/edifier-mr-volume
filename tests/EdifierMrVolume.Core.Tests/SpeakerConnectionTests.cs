@@ -175,6 +175,28 @@ public sealed class SpeakerConnectionTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Power_saving_is_unknown_on_a_speaker_that_says_it_cannot_switch_it()
+    {
+        _speaker.ReportMr5btFeatures();
+        await Connect();
+        Assert.Equal(1, _speaker.Asked(EdifierProtocol.CmdGetPowerSaving));
+        Assert.Null(_connection.PowerSaving);
+        Assert.False(_connection.RequestPowerSaving(true));
+        Assert.NotNull(_connection.HdAudioCodec);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(int.MaxValue)] // no feature list: the answer to 0xB1 counts
+    public async Task Power_saving_is_shown_otherwise(int lostFeatureLists)
+    {
+        _speaker.Lose[EdifierProtocol.CmdGetCapabilities] = lostFeatureLists;
+        await Connect();
+        Assert.False(_connection.PowerSaving);
+        Assert.True(_connection.RequestPowerSaving(true));
+    }
+
+    [Fact]
     public async Task A_lost_link_is_reported_before_the_wait_for_the_next_try()
     {
         _connection = new SpeakerConnection(_speaker, Fast with { RetryStep = TimeSpan.FromMinutes(1) });
