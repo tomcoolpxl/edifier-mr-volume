@@ -15,6 +15,7 @@ internal sealed record McpActions(
     Func<bool, int?> SetMuted,
     Func<string, int[]?> SelectEqualizer,
     Func<int[], string?> SetCustomEqualizer,
+    Func<byte, string?> SelectEqualizerBase,
     Func<int?, string?, bool?, int?, int?, string?> SetRoom,
     Func<Task<bool>> PowerOff);
 
@@ -29,6 +30,7 @@ internal sealed record McpActions(
 internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, DispatcherQueue ui, McpActions actions, string version)
 {
     private static readonly string[] ModeNames = [.. EdifierProtocol.SoundModeNames];
+    private static readonly string[] EqBaseNames = [EdifierProtocol.SoundModeNames[0], EdifierProtocol.SoundModeNames[1]];
     private static readonly string[] EqChoices = [.. EqPresets.All.Select(p => p.Name), EqPresets.CustomLabel];
     private static readonly string[] BassChoices = [.. RoomPresets.Bass.Select(b => b.Name)];
 
@@ -75,12 +77,12 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
             """{"type":"object","properties":{"mode":{"type":"string","enum":""" + JsonList(ModeNames) + """}},"required":["mode"]}""",
             idempotent: true),
         Define("set_equalizer_preset", "Set equalizer preset",
-            "Chooses the equalizer curve and switches to Custom mode, where it is heard. \"Your curve\" puts back the user's own curve; the presets don't change it.",
-            """{"type":"object","properties":{"preset":{"type":"string","enum":""" + JsonList(EqChoices) + """}},"required":["preset"]}""",
+            "Chooses the equalizer curve (and optionally its Monitor/Music base sound) and switches to Custom mode, where it is heard. \"Your curve\" puts back the user's own curve; the presets don't change it.",
+            """{"type":"object","properties":{"preset":{"type":"string","enum":""" + JsonList(EqChoices) + """},"base_sound":{"type":"string","enum":""" + JsonList(EqBaseNames) + ""","description":"Optional base sound profile the curve builds on."}},"required":["preset"]}""",
             idempotent: true),
         Define("set_custom_equalizer", "Set your own equalizer curve",
-            "Replaces the user's own curve (\"Your curve\") with these steps from flat, one per band, lowest band first (get_status lists the bands and the range), and switches to Custom mode.",
-            """{"type":"object","properties":{"steps":{"type":"array","items":{"type":"integer","minimum":-6,"maximum":6},"description":"Steps from flat per band, lowest frequency first."}},"required":["steps"]}""",
+            "Replaces the user's own curve (\"Your curve\") with these steps from flat, one per band, lowest band first (get_status lists the bands and the range), optionally sets its Monitor/Music base sound, and switches to Custom mode.",
+            """{"type":"object","properties":{"steps":{"type":"array","items":{"type":"integer","minimum":-6,"maximum":6},"description":"Steps from flat per band, lowest frequency first."},"base_sound":{"type":"string","enum":""" + JsonList(EqBaseNames) + ""","description":"Optional base sound profile the curve builds on."}},"required":["steps"]}""",
             idempotent: true, destructive: true),
         Define("set_room", "Set acoustic tuning",
             "Sets the values of the app's Acoustic tuning panel. position: 0 = middle of the room ... 4 = in a corner (0 to -4 dB). bass: a named low cut. low_cut_hz: the exact low cut, 20-100 in steps of 5. slope: 6, 12, 18 or 24 dB per octave. on_desk: compensates for a desk in front of the speakers. Give any of them, but bass not with a low_cut_hz or slope that differs from it.",
@@ -176,18 +178,31 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
                     {
                         var label = String(args, "preset");
                         if (!EqChoices.Contains(label)) return Error($"Unknown preset. Use one of: {string.Join(", ", EqChoices)}.");
-                        if (await OnUi(() => actions.SelectEqualizer(EqPresets.ChoiceFor(label))) is not { } steps)
-                            return Error("The speaker hasn't reported its equalizer yet.");
-                        return await StatusAsync(() => HeardInCustom(steps), token);
+                        var baseMode = ParseEqBase(args, out var baseError);
+                        if (baseError is not null) return Error(baseError);
+                        var (steps, problem) = await OnUi(() =>
+                        {
+                            if (baseMode is { } b && actions.SelectEqualizerBase(b) is { } err) return ((int[]?)null, err);
+                            return (actions.SelectEqualizer(EqPresets.ChoiceFor(label)), (string?)null);
+                        });
+                        if (problem is not null) return Error(problem);
+                        if (steps is null) return Error("The speaker hasn't reported its equalizer yet.");
+                        return await StatusAsync(() => HeardInCustom(steps, baseMode), token);
                     }
                 case "set_custom_equalizer":
                     {
                         if (!args.TryGetValue("steps", out var array) || array.ValueKind != JsonValueKind.Array)
                             throw new ArgumentException("steps must be an array of integers.");
                         var steps = array.EnumerateArray().Select(e => e.GetInt32()).ToArray();
-                        var problem = await OnUi(() => actions.SetCustomEqualizer(steps));
+                        var baseMode = ParseEqBase(args, out var baseError);
+                        if (baseError is not null) return Error(baseError);
+                        var problem = await OnUi(() =>
+                        {
+                            if (baseMode is { } b && actions.SelectEqualizerBase(b) is { } err) return err;
+                            return actions.SetCustomEqualizer(steps);
+                        });
                         if (problem is not null) return Error(problem);
-                        return await StatusAsync(() => HeardInCustom(steps), token);
+                        return await StatusAsync(() => HeardInCustom(steps, baseMode), token);
                     }
                 case "set_room":
                     {
@@ -224,9 +239,21 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
             ? StatusAsync(() => speaker.Volume?.Current == level, token)
             : Task.FromResult(Error(NotConnected()));
 
-    /// <summary>The speaker reports this curve, and the mode it is heard in.</summary>
-    private bool HeardInCustom(int[] steps) =>
-        speaker.Equalizer?.Steps.SequenceEqual(steps) == true && speaker.SoundMode?.Mode == 2;
+    /// <summary>The speaker reports this curve, its base sound (if requested), and the mode it is heard in.</summary>
+    private bool HeardInCustom(int[] steps, byte? baseMode) =>
+        speaker.Equalizer?.Steps.SequenceEqual(steps) == true
+        && (baseMode is null || speaker.Equalizer?.Slot == baseMode)
+        && speaker.SoundMode?.Mode == 2;
+
+    private static byte? ParseEqBase(IDictionary<string, JsonElement> args, out string? error)
+    {
+        error = null;
+        if (!args.ContainsKey("base_sound")) return null;
+        var index = Array.IndexOf(EqBaseNames, String(args, "base_sound"));
+        if (index >= 0) return (byte)index;
+        error = $"Unknown base_sound. Use one of: {string.Join(", ", EqBaseNames)}.";
+        return null;
+    }
 
     private bool RoomIs(int? position, string? bass, bool? desk, int? lowCutHz, int? slope)
     {
@@ -305,6 +332,8 @@ internal sealed class McpTools(SpeakerConnection speaker, AppSettings settings, 
                 w.WriteString("curve", EqPresets.StoppedHalfway(settings.EqUnfinished, steps)
                     ? "none: a change hasn't finished, set it again"
                     : EqPresets.Label(EqPresets.Resolve(settings.EqChoice, settings.CustomEq, eq).Choice));
+                if (EdifierProtocol.IsEqBaseMode(eq.Slot))
+                    w.WriteString("base_sound", ModeNames[eq.Slot]);
                 w.WriteString("heard_in", "Custom mode");
                 w.WriteNumber("steps_range", eq.Range);
                 w.WriteStartArray("bands");

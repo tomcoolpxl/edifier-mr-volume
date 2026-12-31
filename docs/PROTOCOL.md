@@ -40,8 +40,8 @@ the bytes before it, & 0xFF. The app code is `0C`. Replies start with `BB EC`.
 | `0xBC` set audio channel | `[group][channel]` | ack | yes |
 | `0xD5` sound mode and room tuning | `AA 0C D5 00 00 8B` | `00 02 00 1E 03 00 01`: mode 0 (Monitor), then six room-tuning bytes. Also sent when the speaker's button changes the mode. | yes, every 30 s |
 | `0xC4` set sound mode | the 7 bytes from `0xD5` with the mode replaced, e.g. `AA 0C C4 00 07 01 02 00 1E 03 00 01 A6` (Music) | ack, then a `0xD5` | yes |
-| `0x43` custom EQ | `AA 0C 43 00 00 F9` | 9 bands of `[index][freqHi][freqLo][gain]`, 62 Hz to 16 kHz, gain 0-12 (6 = flat) | yes, once per connection |
-| `0x44` set an EQ band | `[slot][index][freqHi][freqLo][gain]`, e.g. `AA 0C 44 00 05 01 00 00 3E 0B 49` | ack | yes |
+| `0x43` custom EQ | `AA 0C 43 00 00 F9` | `[layout][bandCount][base]` + 9 bands of `[index][freqHi][freqLo][gain]`, 62 Hz to 16 kHz, `base` 0=Monitor / 1=Music, gain 0-12 (6 = flat) | yes, once per connection |
+| `0x44` set an EQ band | `[base][index][freqHi][freqLo][gain]`, e.g. `AA 0C 44 00 05 01 00 00 3E 0B 49` (`base` 0=Monitor, 1=Music) | ack | yes |
 | `0xB1` power saving | `AA 0C B1 00 00 67` | `00` off, `01` on | yes |
 | `0xB2` set power saving | `AA 0C B2 00 01 00 69` (off), `... 01 6A` (on) | the previous value | yes |
 | `0xCE` power off | `AA 0C CE 00 00 84` | none; the speakers switch off | yes |

@@ -87,8 +87,9 @@ Ctrl+Alt+M mutes. You can choose other keys to hold. They are off by default.
 #### Sound
 
 **Equalizer** has three presets, **Deep bass**, **Balanced** and **Deep + balanced**, and **Your
-curve**, where you set the bands yourself. The equalizer is heard in Custom mode, so choosing a
-curve switches to that mode. **Reset flat** sets all bands of your curve to 0. The button then reads
+curve**, where you set the bands yourself. **Base sound** chooses whether the curve builds on
+**Monitor** or **Music**. The equalizer is heard in Custom mode, so choosing a curve or base sound
+switches to that mode. **Reset flat** sets all bands of your curve to 0. The button then reads
 **Undo** and puts your curve back, until you change the equalizer again or close the panel.
 
 **Acoustic tuning** fits the sound to the place where the speakers stand. **Low-cut quick preset** has

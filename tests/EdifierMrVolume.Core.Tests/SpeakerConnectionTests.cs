@@ -111,6 +111,31 @@ public sealed class SpeakerConnectionTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Switching_the_equalizer_base_rewrites_band_zero_and_keeps_the_curve()
+    {
+        await Connect();
+        var originalSteps = _connection.Equalizer!.Steps;
+        Assert.Equal(EdifierProtocol.EqBaseMusic, _connection.Equalizer.Slot);
+
+        Assert.True(_connection.RequestEqualizerBase(EdifierProtocol.EqBaseMonitor));
+        await Until(() => _connection.Equalizer?.Slot == EdifierProtocol.EqBaseMonitor, "Monitor base");
+        await Until(() => _speaker.Asked(EdifierProtocol.CmdGetEq) == 2, "EQ read back");
+        Assert.Equal(1, _speaker.Asked(EdifierProtocol.CmdSetEqBand));
+        Assert.Equal(originalSteps, _connection.Equalizer!.Steps);
+    }
+
+    [Fact]
+    public async Task Changing_the_equalizer_base_and_curve_together_keeps_both()
+    {
+        await Connect();
+        var flat = new int[_connection.Equalizer!.Bands.Count];
+        Assert.True(_connection.RequestEqualizerBase(EdifierProtocol.EqBaseMonitor));
+        Assert.True(_connection.RequestEqualizer(flat));
+        await Until(() => _connection.Equalizer is { Slot: EdifierProtocol.EqBaseMonitor } eq && eq.Steps.SequenceEqual(flat),
+            "Monitor base and flat curve");
+    }
+
+    [Fact]
     public async Task A_new_codec_is_read_back_and_so_is_what_is_decoded()
     {
         await Connect();

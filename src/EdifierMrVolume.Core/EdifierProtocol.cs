@@ -194,12 +194,19 @@ public static class EdifierProtocol
     /// Custom EQ curve (heard in Custom mode): [layout][bandCount][slot], then per band
     /// [index][freqHi][freqLo][gain], then a 4-byte stamp and the curve's name. Layout 12 is the
     /// 9-band MR4.5/MR5 curve, 7 the 6-band one (ConneX's eqIndex, per EdifierControl and
-    /// omarchy-edifier-mr5); gain 0-12 with 6 flat. How many dB a step is isn't published
-    /// (EdifierControl shows 0.5 dB, omarchy-edifier-mr3 assumes 1 dB), so the app shows steps.
+    /// omarchy-edifier-mr5); <c>slot</c> is ConneX's base sound profile (0 = Monitor, 1 = Music);
+    /// gain 0-12 with 6 flat. How many dB a step is isn't published (EdifierControl shows 0.5 dB,
+    /// omarchy-edifier-mr3 assumes 1 dB), so the app shows steps.
     /// </summary>
     public const byte CmdGetEq = 0x43;
     /// <summary>Sets one band: [slot][index][freqHi][freqLo][gain]; the speaker acks 01.</summary>
     public const byte CmdSetEqBand = 0x44;
+
+    public const byte EqBaseMonitor = 0;
+    public const byte EqBaseMusic = 1;
+
+    /// <summary>The two base voicings ConneX offers for a custom EQ curve: 0 = Monitor, 1 = Music.</summary>
+    public static bool IsEqBaseMode(byte slot) => slot is EqBaseMonitor or EqBaseMusic;
 
     public sealed record EqBand(int Index, int Frequency, int Gain);
 
@@ -220,6 +227,8 @@ public static class EdifierProtocol
 
         public EqCurve WithGain(int band, int gain) =>
             this with { Bands = Bands.Select((b, i) => i == band ? b with { Gain = gain } : b).ToArray() };
+
+        public EqCurve WithSlot(byte slot) => this with { Slot = slot };
 
         public bool Equals(EqCurve? other) =>
             other is not null && Layout == other.Layout && Slot == other.Slot && Bands.SequenceEqual(other.Bands);
@@ -256,6 +265,18 @@ public static class EdifierProtocol
         gain = Math.Clamp(gain, 0, EqCurve.MaxGain);
         return BuildCommand(CmdSetEqBand,
             [current.Slot, (byte)b.Index, (byte)(b.Frequency >> 8), (byte)(b.Frequency & 0xFF), (byte)gain]);
+    }
+
+    /// <summary>
+    /// Switches the custom EQ's base sound profile (0 = Monitor, 1 = Music) by rewriting band 0
+    /// with its current gain and the new base byte. Subsequent <see cref="SetEqBand"/> calls echo
+    /// the updated slot.
+    /// </summary>
+    public static byte[] SetEqBaseMode(EqCurve current, byte baseMode)
+    {
+        if (!IsEqBaseMode(baseMode)) throw new ArgumentOutOfRangeException(nameof(baseMode));
+        if (current.Bands.Count == 0) throw new ArgumentException("The curve has no bands.", nameof(current));
+        return SetEqBand(current.WithSlot(baseMode), 0, current.Bands[0].Gain);
     }
 
     /// <summary>Volume range the MR4.5 reports when it doesn't say otherwise.</summary>

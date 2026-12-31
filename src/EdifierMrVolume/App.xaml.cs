@@ -190,6 +190,7 @@ public partial class App : Application
             SetMuted: SetMuted,
             SelectEqualizer: choice => EnsureWindow().SelectEqualizer(choice),
             SetCustomEqualizer: steps => EnsureWindow().SetCustomEqualizer(steps),
+            SelectEqualizerBase: baseMode => EnsureWindow().SelectEqualizerBase(baseMode),
             SetRoom: (position, bass, desk, lowCutHz, slope) => EnsureWindow().SetRoom(position, bass, desk, lowCutHz, slope),
             PowerOff: async () =>
             {

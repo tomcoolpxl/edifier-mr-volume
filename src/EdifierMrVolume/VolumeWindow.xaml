@@ -414,6 +414,17 @@
                             SelectionChanged="PresetBox_SelectionChanged" />
                         <controls:SettingsExpander.Items>
                             <controls:SettingsCard
+                                x:Name="EqBaseCard"
+                                Header="Base sound"
+                                Description="Sound profile the curve builds on."
+                                IsEnabled="False">
+                                <ComboBox
+                                    x:Name="EqBaseBox"
+                                    MinWidth="150"
+                                    AutomationProperties.Name="Base sound"
+                                    SelectionChanged="EqBaseBox_SelectionChanged" />
+                            </controls:SettingsCard>
+                            <controls:SettingsCard
                                 x:Name="EqBandsCard"
                                 Header="Bands"
                                 ContentAlignment="Vertical"

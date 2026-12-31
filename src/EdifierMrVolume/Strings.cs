@@ -354,6 +354,10 @@ internal static class Strings
         "Predefinição do equalizador", "均衡器 (EQ)");
     public static string EqDesc => T("Heard in Custom mode.", "Hörbar im Modus „Individuell“.", "Se oye en el modo Personalizado.",
         "Audible en mode Personnalisé.", "Ouvido no modo Personalizado.", "在「自定义」音效模式下生效。");
+    public static string EqBaseHeader => T("Base sound", "Grundklang", "Sonido base", "Son de base", "Som base", "基准音效");
+    public static string EqBaseDesc => T("Sound profile the curve builds on.", "Klangprofil, auf dem die Kurve aufbaut.",
+        "Perfil de sonido sobre el que actúa la curva.", "Profil sonore sur lequel s’appuie la courbe.",
+        "Perfil de som sobre o qual a curva atua.", "均衡器曲线所叠加的音效底色。");
     public static string EqBandsHeader => T("Bands", "Bänder", "Bandas", "Bandes", "Bandas", "频段微调");
     public static string EqBandsLocked => T("Choose Your curve to change them.", "Zum Ändern „Eigene Kurve“ wählen.", "Elige «Tu curva» para cambiarlas.",
         "Choisissez «\u00A0Votre courbe\u00A0» pour les modifier.", "Escolha “Sua curva” para mudá-las.", "选择「自定义曲线」后可拖动滑块微调各频段。");
