@@ -35,7 +35,7 @@ the bytes before it, & 0xFF. The app code is `0C`. Replies start with `BB EC`.
 | `0x86` prompt tone | `AA 0C 86 00 00 3C` | `[group][enabled]` (`02 01` on MR5BT) | once per connection, if `0xD8` reports it |
 | `0x87` set prompt tone | `[group][01][enabled]` | ack | yes |
 | `0x91` HD audio codec (LDAC) | `AA 0C 91 00 00 47` | `[group][mode]` (`0F 01` on MR5BT; 0=Off, 1=48 kHz, 2=96 kHz) | once per connection, if `0xD8` reports it |
-| `0x92` set HD audio codec | `[group][mode]` | ack | yes |
+| `0x92` set HD audio codec | `[group][mode]` | ack (`[group][mode]` on MR5BT, then Bluetooth restarts) | yes |
 | `0xBB` audio channel | `AA 0C BB 00 00 71` | `[group][channel]` (`04 01` on MR5BT; group 4: 1=Right main, 2=Left main) | once per connection, if `0xD8` reports it |
 | `0xBC` set audio channel | `[group][channel]` | ack | yes |
 | `0xD5` sound mode and room tuning | `AA 0C D5 00 00 8B` | `00 02 00 1E 03 00 01`: mode 0 (Monitor), then six room-tuning bytes. Also sent when the speaker's button changes the mode. | yes, every 30 s |

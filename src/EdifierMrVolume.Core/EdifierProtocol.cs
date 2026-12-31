@@ -433,10 +433,16 @@ public static class EdifierProtocol
     /// <summary>HD Audio Codec / LDAC state (0x91/0x92): [groupIndex][mode] (0=Off, 1=48kHz, 2=96kHz).</summary>
     public sealed record HdAudioCodecState(byte Group, byte Mode);
 
+    /// <summary>
+    /// Decodes an HD audio codec reply (0x91, or the MR5BT's 2-byte echo on 0x92 right before it
+    /// restarts its Bluetooth radio). 1-byte acks/refusals are ignored so the 0x91 read-back decides.
+    /// </summary>
     public static bool TryDecodeHdAudioCodec(Frame frame, out HdAudioCodecState state)
     {
         state = null!;
-        if (!frame.ChecksumOk || frame.Command != CmdGetHdAudioCodec || frame.Payload.Length < 2 || frame.Payload[1] > 2)
+        if (!frame.ChecksumOk
+            || frame.Command is not (CmdGetHdAudioCodec or CmdSetHdAudioCodec)
+            || frame.Payload.Length < 2 || frame.Payload[1] > 2)
             return false;
         state = new HdAudioCodecState(frame.Payload[0], frame.Payload[1]);
         return true;

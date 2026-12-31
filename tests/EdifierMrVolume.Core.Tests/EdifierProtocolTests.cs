@@ -453,6 +453,11 @@ public class EdifierProtocolTests
         Assert.Equal(new EdifierProtocol.HdAudioCodecState(0x0F, 1), codec);
         Assert.Equal(Bytes("AA 0C 92 00 02 0F 02 5B"), EdifierProtocol.SetHdAudioCodec(0x0F, 2));
 
+        // Live MR5BT (1.0.3) echoes [group, mode] on 0x92 in ~30 ms right before restarting Bluetooth.
+        var ldacEcho = Assert.Single(EdifierProtocol.ParseFrames(Bytes("BB EC 92 00 02 0F 01 4B")));
+        Assert.True(EdifierProtocol.TryDecodeHdAudioCodec(ldacEcho, out var echoedCodec));
+        Assert.Equal(new EdifierProtocol.HdAudioCodecState(0x0F, 1), echoedCodec);
+
         var ch = Assert.Single(EdifierProtocol.ParseFrames(Bytes("BB EC BB 00 02 04 01 69")));
         Assert.True(EdifierProtocol.TryDecodeAudioChannel(ch, out var channel));
         Assert.Equal(new EdifierProtocol.AudioChannelState(0x04, 1), channel);
@@ -509,6 +514,9 @@ public class EdifierProtocolTests
     [InlineData(EdifierProtocol.CmdGetHdAudioCodec, new byte[0])]
     [InlineData(EdifierProtocol.CmdGetHdAudioCodec, new byte[] { 15 })]
     [InlineData(EdifierProtocol.CmdGetHdAudioCodec, new byte[] { 15, 3 })]
+    [InlineData(EdifierProtocol.CmdSetHdAudioCodec, new byte[] { 1 })]
+    [InlineData(EdifierProtocol.CmdSetHdAudioCodec, new byte[] { 0 })]
+    [InlineData(EdifierProtocol.CmdSetHdAudioCodec, new byte[] { 15, 3 })]
     [InlineData(EdifierProtocol.CmdGetAudioChannel, new byte[0])]
     [InlineData(EdifierProtocol.CmdGetAudioChannel, new byte[] { 4 })]
     [InlineData(EdifierProtocol.CmdGetAudioDecoding, new byte[0])]
