@@ -207,6 +207,8 @@ The protocol comes from these MIT-licensed projects:
 - [Saikomantisu/omarchy-edifier-mr3](https://github.com/Saikomantisu/omarchy-edifier-mr3): MR3 service, sound mode and EQ
 - [Devis99/omarchy-edifier-mr5](https://github.com/Devis99/omarchy-edifier-mr5): packet format, commands, acoustic tuning layout
 - [68776877/Edifier-IR-remote](https://github.com/68776877/Edifier-IR-remote): MR5 captures
+- [kralonur/edifier-speakers-ble](https://github.com/kralonur/edifier-speakers-ble): the feature list, M90 and M60 captures
+- [ximmmi/timbre](https://github.com/ximmmi/timbre): the feature list, audio decoding values
 - [wh201906/mEDIFIER](https://github.com/wh201906/mEDIFIER): the shutdown-timer commands
 
 The power-saving commands were found with this project's own probe. MR5BT support, the exact low cut,

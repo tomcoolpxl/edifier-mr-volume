@@ -152,6 +152,8 @@ dotnet build src/EdifierMrVolume/EdifierMrVolume.csproj -p:Platform=x64
 - [Saikomantisu/omarchy-edifier-mr3](https://github.com/Saikomantisu/omarchy-edifier-mr3)：MR3 的服务、音效模式和 EQ
 - [Devis99/omarchy-edifier-mr5](https://github.com/Devis99/omarchy-edifier-mr5)：数据包格式、命令、声学调校的字节布局
 - [68776877/Edifier-IR-remote](https://github.com/68776877/Edifier-IR-remote)：MR5 的抓包数据
+- [kralonur/edifier-speakers-ble](https://github.com/kralonur/edifier-speakers-ble)：功能列表、M90 和 M60 的抓包数据
+- [ximmmi/timbre](https://github.com/ximmmi/timbre)：功能列表、音频解码的数值
 - [wh201906/mEDIFIER](https://github.com/wh201906/mEDIFIER)：定时关机命令
 
 节能待机的命令是用本项目自己的探测脚本找到的。MR5BT 支持、低频切除的精确设置、音箱设置和中文文本由 [will86863](https://github.com/will86863) 添加。发布流程参照 [cash](https://github.com/tomcoolpxl/cash)。
