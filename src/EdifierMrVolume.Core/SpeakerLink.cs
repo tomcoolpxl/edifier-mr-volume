@@ -51,36 +51,77 @@ internal sealed class BluetoothTransport : ISpeakerTransport
     public async Task<ulong> FindAsync(IReadOnlySet<ulong> ignored, CancellationToken ct)
     {
         var found = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
-        watcher.Received += (_, args) =>
+        // One of each for the whole search: it can last for days.
+        var active = CreateWatcher(BluetoothLEScanningMode.Active);
+        var passive = CreateWatcher(BluetoothLEScanningMode.Passive);
+        foreach (var (mode, length) in ScanPlan.Steps())
         {
-            if (ignored.Contains(args.BluetoothAddress)) return;
-            var adv = args.Advertisement;
-            if (EdifierProtocol.IsControlAdvertisement(
-                    adv.ServiceUuids, adv.LocalName, adv.ManufacturerData.Select(m => m.CompanyId)))
+            var watcher = mode == BluetoothLEScanningMode.Active ? active : passive;
+            watcher.Start();
+            try
             {
-                found.TrySetResult(args.BluetoothAddress);
+                return await found.Task.WaitAsync(length, ct).ConfigureAwait(false);
             }
-        };
-        watcher.Stopped += (_, args) =>
-        {
-            if (args.Error != BluetoothError.Success)
+            catch (TimeoutException)
             {
-                found.TrySetException(new InvalidOperationException(args.Error == BluetoothError.RadioNotAvailable
-                    ? "Bluetooth is off or no adapter is available."
-                    : $"Bluetooth scan stopped ({args.Error})."));
+                // Not found in this step: on to the next.
             }
-        };
-
-        using var registration = ct.Register(() => found.TrySetCanceled(ct));
-        watcher.Start();
-        try
-        {
-            return await found.Task.ConfigureAwait(false);
+            finally
+            {
+                watcher.Stop();
+            }
         }
-        finally
+        throw new InvalidOperationException("The scan plan ended."); // it never does
+
+        BluetoothLEAdvertisementWatcher CreateWatcher(BluetoothLEScanningMode mode)
         {
-            watcher.Stop();
+            var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = mode };
+            watcher.Received += (_, args) =>
+            {
+                if (ignored.Contains(args.BluetoothAddress)) return;
+                var adv = args.Advertisement;
+                if (EdifierProtocol.IsControlAdvertisement(
+                        adv.ServiceUuids, adv.LocalName, adv.ManufacturerData.Select(m => m.CompanyId)))
+                {
+                    found.TrySetResult(args.BluetoothAddress);
+                }
+            };
+            watcher.Stopped += (_, args) =>
+            {
+                if (args.Error != BluetoothError.Success)
+                {
+                    found.TrySetException(new InvalidOperationException(args.Error == BluetoothError.RadioNotAvailable
+                        ? "Bluetooth is off or no adapter is available."
+                        : $"Bluetooth scan stopped ({args.Error})."));
+                }
+            };
+            return watcher;
+        }
+    }
+}
+
+/// <summary>
+/// How to scan while the speaker isn't found, which can last for days when it is switched off.
+/// Active scanning asks every device nearby for more data and "will cause greater power drain"
+/// (Bluetooth LE advertisements, Microsoft Learn), so it is used at first and then only now and
+/// then; passive scanning just listens. An MR4.5 is found as fast either way (2027-01-01: 6 of 6
+/// each), since its search UUID is in what it sends unasked. Not known for the other models, and
+/// its name isn't in there, hence the active steps.
+/// </summary>
+internal static class ScanPlan
+{
+    public static readonly TimeSpan ActiveAtFirst = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan Passive = TimeSpan.FromSeconds(55);
+    public static readonly TimeSpan ActiveAgain = TimeSpan.FromSeconds(5);
+
+    /// <summary>The steps of one search, without an end.</summary>
+    public static IEnumerable<(BluetoothLEScanningMode Mode, TimeSpan Length)> Steps()
+    {
+        yield return (BluetoothLEScanningMode.Active, ActiveAtFirst);
+        while (true)
+        {
+            yield return (BluetoothLEScanningMode.Passive, Passive);
+            yield return (BluetoothLEScanningMode.Active, ActiveAgain);
         }
     }
 }
