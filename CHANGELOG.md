@@ -3,6 +3,12 @@
 What changed in each release. Written by the release workflow from the commit
 messages and the GitHub issues closed in between; see docs/RELEASING.md.
 
+## v1.8.1 (2027-01-01)
+
+### Performance
+
+- **ble:** search for a switched-off speaker with mostly passive scanning (e875383)
+
 ## v1.8.0 (2026-12-31)
 
 ### Features
