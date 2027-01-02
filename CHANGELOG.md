@@ -3,6 +3,12 @@
 What changed in each release. Written by the release workflow from the commit
 messages and the GitHub issues closed in between; see docs/RELEASING.md.
 
+## v1.8.2 (2027-01-02)
+
+### Bug fixes
+
+- **settings:** hide Power saving on a speaker that doesn't have it (4661494)
+
 ## v1.8.1 (2027-01-01)
 
 ### Performance
