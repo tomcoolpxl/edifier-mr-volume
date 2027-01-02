@@ -109,8 +109,8 @@ off. **Bluetooth name** gives the speaker another name, which it uses after you 
 #### Power
 
 **Turn off when the PC sleeps** is off by default. The speakers go on again only with their own power
-button. **Power saving** is the speakers' own standby after 15 minutes without sound. Not every
-speaker lets an app change it. The app then says how to do it with the knob.
+button. **Power saving** is the speakers' own standby after 15 minutes without sound. It doesn't show
+for a speaker that reports it has no such setting, like the MR5BT.
 
 #### Connection
 

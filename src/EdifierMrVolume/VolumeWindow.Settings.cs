@@ -683,15 +683,17 @@ public sealed partial class VolumeWindow
         ShowRenameResult(null);
     }
 
-    /// <summary>Shows the speaker's power saving setting; disabled (and says why) until it is known.</summary>
+    /// <summary>
+    /// Shows the speaker's power saving setting; disabled (and says why) until it is known, and
+    /// no card at all once the connected speaker has reported that it has no such setting (MR5BT).
+    /// </summary>
     private void UpdatePowerSaving(bool? on)
     {
         var connected = _speaker.State == SpeakerState.Connected;
+        ShowCard(PowerSavingCard, !(connected && _speaker.Capabilities is { SupportsEnergySaving: false }));
         PowerSavingCard.IsEnabled = on is not null;
         PowerSavingCard.Description = on is not null ? Strings.PowerSavingDesc
             : !connected ? Strings.NotConnectedYet
-            // Not before the speaker has had its chances to answer.
-            : _speaker is { StillAsking: false, Capabilities.SupportsEnergySaving: false } ? Strings.PowerSavingKnobOnly
             : Strings.PowerSavingUnknown;
         if (on is not { } value || PowerSavingSwitch.IsOn == value) return;
         _updatingPowerSaving = true;

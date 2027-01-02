@@ -451,13 +451,6 @@ internal static class Strings
     public static string PowerSavingHeader => T("Power saving", "Stromsparfunktion", "Ahorro de energía", "Économie d’énergie", "Economia de energia", "节能待机");
     public static string PowerSavingDesc => T("Standby after 15 minutes without sound.", "Standby nach 15 Minuten ohne Ton.", "En espera tras 15 minutos sin sonido.",
         "Mise en veille après 15 minutes sans son.", "Modo de espera após 15 minutos sem som.", "无音频输入 15 分钟后自动进入待机。");
-    public static string PowerSavingKnobOnly => T("Not controllable over BLE on this model (set volume to 0 and double-press the knob).",
-        "Bei diesem Modell nicht über BLE steuerbar (Lautstärke auf 0 stellen und den Regler zweimal drücken).",
-        "En este modelo no se controla por BLE (pon el volumen a 0 y pulsa dos veces el dial).",
-        "Non réglable en BLE sur ce modèle (mettez le volume à 0 et appuyez deux fois sur la molette).",
-        "Não controlável por BLE neste modelo (coloque o volume em 0 e pressione o botão duas vezes).",
-        "此型号暂不支持通过软件切换（请将音量旋至 0 后双击旋钮切换）。");
-
     public static string PowerSavingUnknown => T("The speaker hasn't reported this setting.", "Die Lautsprecher haben diese Einstellung nicht gemeldet.",
         "Los altavoces no han indicado este ajuste.", "Les enceintes n’ont pas signalé ce réglage.", "As caixas de som não informaram este ajuste.",
         "音箱尚未返回此设置。");
